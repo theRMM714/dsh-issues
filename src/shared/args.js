@@ -1,3 +1,5 @@
+// Shared tool-argument validation for the Host read tools and the issues preset write tools.
+
 /**
  * Extract the calling agent's session id from a tool execution context.
  * @param {object} exec Tool execution context.

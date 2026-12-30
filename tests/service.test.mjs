@@ -173,14 +173,13 @@ test('executor preset defaults to standard and rejects issues, unknown, and brok
   assert.equal(snapshot.presets.find(preset => preset.id === 'writer').description, 'Writes code')
 })
 
-test('@ candidates appear only for issues sessions and filter by id or title', async () => {
+test('@ candidates appear for any session with a workspace and filter by id or title', async () => {
   const { service } = setup()
   await service.createIssue('s-1', { title: 'Dark mode', topic: 'Theme' })
   await service.createIssue('s-1', { title: 'Export', topic: 'CSV' })
   await service.createIssue('s-2', { title: 'Other workspace', topic: 'X' })
 
-  assert.equal(service.isIssuesSession('s-1'), true)
-  assert.equal(service.isIssuesSession('s-2'), false)
+  assert.equal('isIssuesSession' in service, false)
 
   const all = await service.candidates('s-1', '')
   assert.deepEqual(all.map(item => item.id).sort(), ['ISS-1', 'ISS-2'])
@@ -191,5 +190,10 @@ test('@ candidates appear only for issues sessions and filter by id or title', a
   const byTitle = await service.candidates('s-1', 'dark')
   assert.deepEqual(byTitle.map(item => item.id), ['ISS-1'])
 
-  assert.deepEqual(await service.candidates('s-2', ''), [])
+  const standard = await service.candidates('s-2', '')
+  assert.deepEqual(standard.map(item => item.id), ['ISS-3'])
+  const standardFiltered = await service.candidates('s-2', 'other')
+  assert.deepEqual(standardFiltered.map(item => item.id), ['ISS-3'])
+
+  assert.deepEqual(await service.candidates('missing', ''), [])
 })

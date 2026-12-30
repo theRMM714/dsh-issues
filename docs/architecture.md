@@ -15,16 +15,17 @@ dsh-issues/
 ├── package.json            # bundle 清单：exports、dsh.bundle.patch、dsh.client
 ├── cordis.patch.yml        # Host 行 + preset-issues 预设声明
 ├── index.js                # Host 插件入口（apply）
-├── preset.js               # 预设插件入口：议题工具 + subagent 委派 + 提示词
+├── preset.js               # 预设插件入口：议题写工具 + subagent 委派 + 提示词
 ├── client.js               # Web 客户端模块（单个工厂文件）
-├── src/host/*.js           # 存储域、issues 服务、/dsh-issues RPC
-├── src/preset/*.js         # 工具定义与提示词文本
+├── src/host/*.js           # 存储域、issues 服务、/dsh-issues RPC、全局读工具
+├── src/preset/*.js         # 写工具、委派与提示词文本
+├── src/shared/*.js         # Host 与预设共用的参数校验与文本输出辅助
 ├── locale/en.json|zh.json  # 插件标题与描述
 └── icon.svg                # 插件与引导卡片图标
 ```
 
-- Host 插件提供 `ctx.issues` 服务：唯一接触存储域与工作区/预设服务的部分，并注册 `/dsh-issues` RPC。
-- 预设插件通过 `ctx.issues` 服务与 `ctx.subagents` 启动委派，不直接打开存储域。
+- Host 插件提供 `ctx.issues` 服务：唯一接触存储域与工作区/预设服务的部分；注册 `/dsh-issues` RPC，并以 `tools` 注入注册全局只读工具 `issues_get`、`issues_list`。
+- 预设插件注册写工具 `issues_create`、`issues_update`、`subagent` 与提示词；通过 `ctx.issues` 服务与 `ctx.subagents` 启动委派，不直接打开存储域。读工具随 Host 行全局可见，不在预设中重复注册。
 - 客户端只通过 `connection.rpc.call('/dsh-issues', method, payload, signal)` 与 Host 交互。
 
 ## 存储
@@ -64,12 +65,12 @@ dsh-issues/
 | `updateIssue` | `{ sessionId, id, patch, revision? }` | 更新后的议题；修订号冲突返回 `issues/conflict` |
 | `deleteIssue` | `{ sessionId, id, revision? }` | `{ id }`；修订号冲突返回 `issues/conflict` |
 | `setExecutorPreset` | `{ preset }` | `{ executorPreset }` |
-| `candidates` | `{ sessionId, query }` | `[{ id, title, status }]`；仅当会话为议题预设时非空 |
+| `candidates` | `{ sessionId, query }` | `[{ id, title, status }]`；按会话当前工作区过滤，未绑定工作区时为空数组 |
 
 - `snapshot` 按会话解析工作区后读取；`presets` 为 `ctx.agentPresets.list()` 中排除 `issues` 与加载失败项的可用预设（id、名称、说明）。
 - `createIssue` 与工具共用 `ctx.issues.createIssue`；`title`、`topic` 必填，`plan`、`worklog` 可省略，`status` 默认为 `open`。
 - `updateIssue` 的 `patch` 可含 `title`、`topic`、`plan`、`worklog`、`status`；`deleteIssue` 与 `updateIssue` 对不存在或不在当前工作区的 id 返回 `issues/not-found`。
-- `candidates` 用在线 agent 的 `agentPresets.composedPreset(agent.ctx)`（首轮前也有效）或 `presetForSession(session)` 判断是否为 `issues`。
+- `candidates` 不判断会话预设：任意能解析出工作区的会话都返回当前工作区议题，按 `query` 匹配 id 或标题，按更新时间倒序最多 10 条；未绑定工作区时返回空数组。
 
 ## 客户端面板
 
@@ -77,7 +78,7 @@ dsh-issues/
 - 一级菜单头部渲染“新建议题”按钮：点击进入空白表单（标题、议题、方案、工作记录、状态）；提交调用 `createIssue`，成功后写入本地快照、进入新议题详情并提示“议题已创建。”。
 - 一级菜单只渲染执行者预设设置与当前工作区议题列表；列表行右侧 × 进入行内确认，确认后调用 `deleteIssue` 并携带当前 revision，成功后从本地快照移除该行并显示“议题已删除。”，冲突时提示刷新列表。
 - 点击议题行进入详情视图；表单字段为标题、议题、方案、工作记录、状态；保存调用 `updateIssue` 并携带当前 revision；“返回列表”只切换视图，不改变数据。
-- 面板打开时处于一级菜单；刷新或重新加载后仍留在当前详情（议题已不存在时回到一级菜单）。面板标签页在所有 Web 会话可用，`@` 候选与议题工具仍只属于 `issues` 预设会话。
+- 面板打开时处于一级菜单；刷新或重新加载后仍留在当前详情（议题已不存在时回到一级菜单）。面板标签页与 `@` 候选在所有 Web 会话可用；读工具随 Host 全局可见，写工具只属于 `issues` 预设会话。
 
 ## 预设 `issues`
 
@@ -85,12 +86,12 @@ dsh-issues/
 - `config.plugins` 是标准预设插件列表的副本，做三处修改：
   1. persona 前缀改为议题讨论助手；
   2. 删除内置 `tool-subagent`（spawn）与 `tool-subagent-fork`；
-  3. 追加 `dsh-issues/preset` 行（注册 `issues_*`、`subagent` 与提示词段）。
+  3. 追加 `dsh-issues/preset` 行（注册写工具 `issues_create`/`issues_update`、`subagent` 与提示词段）；`issues_get`/`issues_list` 由 Host 行 `dsh-issues` 全局注册，不在此行重复。
 - 标准预设的完整列表来自安装中的 `@deepseek-ai/dsh-web-app/presets/standard.patch.yml`；升级 DSH 后按该文件人工对照同步。
 
 ## 扩展点
 
-- **工具**：预设插件用 `ctx.tools.register(definition)` 注册普通对象形式的 `ToolDefinition`（`parameters` 与 `output.schema` 为 DSH 支持的 JSON Schema 子集；`execute` 自行校验参数）。
+- **工具**：Host 插件用 `ctx.tools.register(definition)` 全局注册读工具，预设插件同样注册写工具与 `subagent`；定义是普通对象形式的 `ToolDefinition`（`parameters` 与 `output.schema` 为 DSH 支持的 JSON Schema 子集；`execute` 自行校验参数）。
 - **委派**：`ctx.subagents.startActivation({ provider: 'spawn', agentPreset, parent, prompt, label, name, signal, delivery: 'parent', maxDepth })`；完成通知、并发与清理由运行时负责。输出 `{ kind: 'activation', name }` 并带同样的 `presentationMeta`，复用子代理界面。
 - **提示词**：`ctx.systemPrompt.section({ name: 'issues:workflow', order, text })`。
 - **客户端右栏**：`ctx.sidebarRightTabs.register({ id, kind: 'issues', title, guide: [...] })` 与 `sidebar.right.pane.tab` 槽位（key 为 `dsh-issues`）。
@@ -99,6 +100,7 @@ dsh-issues/
 ## 数据流
 
 - agent 工具 → `ctx.issues.create/update` → `storageDomain` 写链 → 面板下次刷新 / RPC 快照可见。
+- agent 读工具 → `ctx.issues.getIssue/listIssues` → 当前工作区议题；写工具只在 `issues` 预设可见。
 - 面板新建 → `/dsh-issues` `createIssue` → `ctx.issues.createIssue` → 分配 id 并写入 `issues` 表；新议题随后与其他议题一样可编辑、删除。
 - 面板编辑 → `/dsh-issues` `updateIssue`（含 `worklog`）→ `ctx.issues.updateIssue` → 带修订号校验。
 - 面板删除 → `/dsh-issues` `deleteIssue` → `ctx.issues.deleteIssue` → 删除 `issues` 表记录（带修订号校验），列表移除该行。

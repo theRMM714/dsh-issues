@@ -5,40 +5,19 @@ import {
   optionalString,
   requireAgentSession,
   requireString,
-} from './args.js'
+} from '../shared/args.js'
+import { TEXT_OUTPUT, formatIssue } from '../shared/format.js'
 
 const STATUS_DESCRIPTION =
   'Issue status: open (discussing or undecided), planned (plan agreed, not started), '
   + 'in_progress (executing), done (finished), or dropped (abandoned).'
 
-/** Canonical text output shared by the issue tools. */
-const TEXT_OUTPUT = {
-  schema: {
-    type: 'object',
-    additionalProperties: false,
-    properties: { content: { type: 'string' } },
-    required: ['content'],
-  },
-  render: (_args, value) => [{ type: 'text', text: String(value?.content ?? '') }],
-}
-
-function formatIssue(issue) {
-  return JSON.stringify(issue, null, 2)
-}
-
-function formatList(workspace, issues) {
-  if (issues.length === 0) return `No issues in workspace "${workspace.title}".`
-  const lines = issues.map(issue =>
-    `${issue.id} [${issue.status}] rev ${issue.revision} — ${issue.title}`)
-  return `Issues in workspace "${workspace.title}" (${issues.length}):\n${lines.join('\n')}`
-}
-
 /**
- * Register the four issue tools in the calling preset's scope. Only agents
+ * Register the write issue tools in the calling preset's scope. Only agents
  * composed with the issues preset see them.
  * @param {object} ctx Preset plugin context.
  */
-export function registerIssuesTools(ctx) {
+export function registerWriteTools(ctx) {
   ctx.effect(() => ctx.tools.register({
     name: 'issues_create',
     description: 'Record a new issue in the current workspace: a topic the user and you are discussing, '
@@ -68,46 +47,6 @@ export function registerIssuesTools(ctx) {
       return { content: formatIssue(issue) }
     },
   }), 'dsh-issues: tool issues_create')
-
-  ctx.effect(() => ctx.tools.register({
-    name: 'issues_list',
-    description: 'List issues in the current workspace, most recently updated first. '
-      + 'Returns one line per issue with id, status, revision, and title.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        status: { type: 'string', enum: [...ISSUE_STATUSES], description: 'Only list issues with this status.' },
-      },
-    },
-    output: TEXT_OUTPUT,
-    async execute(args, exec) {
-      const sessionId = requireAgentSession(exec)
-      const status = optionalEnum(args, 'status', ISSUE_STATUSES)
-      const { workspace, issues } = await ctx.issues.listIssues(sessionId, status)
-      return { content: formatList(workspace, issues) }
-    },
-  }), 'dsh-issues: tool issues_list')
-
-  ctx.effect(() => ctx.tools.register({
-    name: 'issues_get',
-    description: 'Read one issue in the current workspace by id. Call this when the user mentions '
-      + '`@issue:<id>` or before updating an issue, then use the returned revision for issues_update.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        id: { type: 'string', description: 'Issue id, for example ISS-3.' },
-      },
-      required: ['id'],
-    },
-    output: TEXT_OUTPUT,
-    async execute(args, exec) {
-      const sessionId = requireAgentSession(exec)
-      const issue = await ctx.issues.getIssue(sessionId, requireString(args, 'id'))
-      return { content: formatIssue(issue) }
-    },
-  }), 'dsh-issues: tool issues_get')
 
   ctx.effect(() => ctx.tools.register({
     name: 'issues_update',
