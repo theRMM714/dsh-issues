@@ -1,0 +1,11 @@
+# 临时材料与工作树
+.tmp/
+.worktrees/
+# 依赖与构建 / 测试产物
+node_modules/
+target/
+coverage/
+*.log
+# 编辑器与系统文件
+.DS_Store
+Thumbs.db
