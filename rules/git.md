@@ -41,6 +41,14 @@
 - 推送前检查并脱敏：代码、文档、注释与提交不含密钥、凭据、用户个人信息或机器路径。
 - 不推送 `.tmp/`、依赖目录与构建产物；禁止 force-push 到共享分支。
 
+## 四、手动发布
+
+- 发布由用户在 GitHub 仓库的 **Actions** 页选择 **Release** 工作流，点击 **Run workflow** 手动触发；不随 push 或 tag 自动发布，且只允许从 `main` 运行。
+- 触发时选择 `bump`：`patch`（默认）、`minor` 或 `major`。目标 tag `v<version>` 已存在时工作流失败，不递增版本。
+- 一次发布产生：递增 `package.json` 版本并提交到 `main`（`chore(release): v<version>`）、annotated tag `v<version>`、GitHub Release（正文含“支持版本”，DSH 范围读取 `engines.dsh`）与 `npm pack` 生成的 `dsh-issues-<version>.tgz` 资产。
+- 工作流使用内置 `GITHUB_TOKEN`，需要 `contents: write`；不执行 npm publish，`private: true` 保持不变。
+- 若启用 `main` 分支保护，需放行 GitHub Actions，否则推送版本提交与 tag 会失败。
+
 ## 检查
 
 - 分支命名、提交格式与推送前脱敏 → 评审判断（无强制机器门禁）。
