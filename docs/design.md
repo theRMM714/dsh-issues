@@ -17,7 +17,7 @@
 ## 3. 议题预设复制标准预设
 
 - DSH 预设没有继承 / `extends`；新预设 `issues` 复制标准预设的插件列表，替换 persona，替换委派工具，追加议题预设插件行。
-- 不覆盖 `preset-standard`：否则所有标准会话都会得到议题工具。
+- 不覆盖 `preset-standard`：议题写工具与讨论提示词只属于 `issues` 预设。
 - 风险：DSH 升级改动标准预设时需人工对照同步（对照源：安装中的 `@deepseek-ai/dsh-web-app/presets/standard.patch.yml`）。
 
 ## 4. 执行者预设由用户配置，用自定义 `subagent` 工具实现
@@ -25,15 +25,17 @@
 - 内置 `dsh-tool-subagent` 的 `agentPreset` 是预设声明里的静态值；DSH Web 只能只读查看预设，不能在界面中改，因此不用它来承载“用户可选执行者预设”。
 - `dsh-issues/preset` 注册同名 `subagent` 工具（spawn），每次调用读取插件设置 `executorPreset`，调用 `ctx.subagents.startActivation({ provider: 'spawn', agentPreset, parent, prompt, delivery: 'parent', … })`。
 - 默认 `standard`；设置存于存储域 `settings` 表的单个全局键，跨工作区共享，由面板设置区修改；调用时校验预设存在且不等于 `issues`，防止递归。
-- 从议题预设删除 `subagent_fork`：fork 不支持独立预设，会继承父方 `issues` 预设并带上议题工具。
+- 从议题预设删除 `subagent_fork`：fork 不支持独立预设，会继承父方 `issues` 预设并带上议题写工具。
 - 运行时负责完成通知、并发与清理；输出与内置委派工具一致（`{ kind: 'activation', name }` + `presentationMeta`），以复用子代理界面。
 - 不向模型暴露 `agent_preset` 参数：执行者由用户决定。
 
-## 5. `@` 候选只在议题会话出现，插入纯文本引用
+## 5. 读取工具全局注册，写入只在议题预设；`@` 候选按工作区放开
 
-- 客户端把 sessionId 交给 Host 的 `candidates` RPC；Host 用在线 agent 的 `composedPreset`（首轮开始前也有效）或会话记录的 preset 判断，只有 `issues` 预设才返回当前工作区议题。
-- 选中插入文本 `@issue:<id>`；提示词告诉 agent 看到该标记时调用 `issues_get`。不做 Host 侧上下文注入（后续可选）。
-- 理由：实现简单、行为可预测；符合用户选择。
+- 读取工具 `issues_get`、`issues_list` 在 Host 插件行 `dsh-issues` 用 `ctx.tools.register` 注册；写入工具 `issues_create`、`issues_update` 只在 `issues` 预设注册。理由：议题预设委派的子代理按用户配置的执行者预设（默认 `standard`）运行，若读工具只属于议题预设，子代理看不到议题工具，无法读取议题最新内容；拆成只读全局、写入限预设后，执行者只读，写与状态仍由议题 agent 负责。
+- 可见性由 DSH 的 Host 工具继承与预设 allow/restrict 决定：继承 Host 工具且未屏蔽的预设都可见（`ptc` 作为程序绑定可见；内置 `chat` 预设的 `tool-registry-native` allow 只有 `web_search`/`web_fetch`，因此看不到）。
+- 客户端把 sessionId 交给 Host 的 `candidates` RPC；Host 只按会话解析工作区并过滤 query，不再判断预设，所有绑定工作区的会话都返回当前工作区议题。
+- 选中插入文本 `@issue:<id>`；提示词告诉议题 agent 看到该标记时调用 `issues_get`，委派任务要求把议题 id 交给子代理让其调用 `issues_get` 读取最新内容。不做 Host 侧上下文注入（后续可选）。
+- 被否决：只把读工具加到执行者预设（用户可在面板切换执行者预设，且不应改写内置预设）；四个工具都全局化（写能力会泄漏到非议题会话）。
 
 ## 6. 面板两级导航、新建、编辑与删除
 
@@ -47,13 +49,13 @@
 
 ## 7. agent 自己维护执行状态
 
-- 子代理完成后由运行时通知主 agent；主 agent 根据结果调用 `issues_update`；不自动把子代理运行与议题关联。
+- 子代理完成后由运行时通知主 agent；主 agent 根据结果调用 `issues_update`；不自动把子代理运行与议题关联。子代理只读议题，不更新议题，工作记录与状态由议题 agent 维护。
 
 ## 8. 议题模型与工具面
 
 - 状态：`open`（讨论中）、`planned`（方案已定）、`in_progress`（执行中）、`done`（已完成）、`dropped`（已放弃）。
 - 字段：标题、议题（`topic`）、方案（`plan`）、工作记录（`worklog`）、状态、`revision` 与时间戳。工作记录为纯文本，与 `plan` 分开：`plan` 记已确定的方案，`worklog` 记实际做过、改动或验证过的事实；提示词要求 agent 保留旧记录并追加新条目，用户可在详情表单编辑。
-- 工具：`issues_create`、`issues_list`、`issues_get`、`issues_update`、`subagent`。
+- 工具：`issues_get`、`issues_list` 由 Host 插件全局注册；`issues_create`、`issues_update`、`subagent` 在 `issues` 预设注册。
 - 创建与更新在工具和面板两侧都可用，共用 `ctx.issues` 服务；id 由同一计数器分配。
 - 删除不在工具面内，只由面板发起；删除不可撤销且 id 不复用。
 - 议题 id 为 `ISS-<n>`，全局递增，由 Host 服务串行队列分配。
@@ -61,7 +63,7 @@
 ## 非目标（v1）
 
 - 不做议题依赖、优先级、评论流或富文本；工作记录是议题内的纯文本字段，不做结构化条目或独立表。
-- 不在非议题会话提供 `@` 候选或议题工具。
+- 不向非议题预设提供议题写工具或删除能力。
 - 不自动同步标准预设的未来变更。
 - 不做多平台自动化测试。
 - 不做 Host 侧议题上下文注入。

@@ -117,14 +117,6 @@ export function createIssuesService(ctx, domain) {
     }
   }
 
-  const isIssuesSession = (sessionId) => {
-    const agent = optional('agents')?.get(sessionId)
-    if (agent === undefined) return false
-    const composed = ctx.agentPresets.composedPreset(agent.ctx)
-    if (composed !== undefined) return composed === PRESET_ID
-    return ctx.agentPresets.presetForSession(agent.session) === PRESET_ID
-  }
-
   const service = {
     /** @param {string} sessionId @param {string} [status] */
     async listIssues(sessionId, status) {
@@ -259,7 +251,6 @@ export function createIssuesService(ctx, domain) {
 
     /** @param {string} sessionId @param {string} [query] */
     async candidates(sessionId, query = '') {
-      if (!isIssuesSession(sessionId)) return []
       const workspace = await workspaceFor(sessionId)
       if (workspace === undefined) return []
       const needle = typeof query === 'string' ? query.trim().toLowerCase() : ''
@@ -272,7 +263,6 @@ export function createIssuesService(ctx, domain) {
         .map((issue) => ({ id: issue.id, title: issue.title, status: issue.status }))
     },
 
-    isIssuesSession,
     workspaceFor,
   }
   return service

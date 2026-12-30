@@ -11,10 +11,10 @@
 ## 二、插件分层
 
 - 一个 npm 包一个 bundle，三块职责分离：
-  - **Host 插件**（`index.js` 与 `src/host/**`）：打开存储域、提供 `issues` 服务、注册 `/dsh-issues` RPC；唯一接触存储与 DSH Host 服务的部分。
-  - **预设插件**（`preset.js` 与 `src/preset/**`）：只注册议题工具、委派工具与提示词段；通过 `ctx.issues` 服务读写，不直接打开存储域。
+  - **Host 插件**（`index.js` 与 `src/host/**`）：打开存储域、提供 `issues` 服务、注册 `/dsh-issues` RPC 与全局只读工具 `issues_get`、`issues_list`；唯一接触存储与 DSH Host 服务的部分。
+  - **预设插件**（`preset.js` 与 `src/preset/**`）：只注册议题写工具 `issues_create`、`issues_update`、委派工具与提示词段；通过 `ctx.issues` 服务读写，不直接打开存储域。Host 与预设共用的参数校验、文本输出与格式化放在 `src/shared/**`。
   - **客户端**（`client.js`）：浏览器模块工厂单文件；只通过 `/dsh-issues` RPC 取数，不直接持久化。
-- 工具只在 `issues` 预设中注册；不在 Host 全局注册模型可见工具。
+- 读取工具 `issues_get`、`issues_list` 由 Host 插件全局注册，所有继承 Host 工具且未被预设 allow/restrict 屏蔽的预设可见；写入工具 `issues_create`、`issues_update` 只在 `issues` 预设中注册，执行者子代理只读。
 - 运行时只使用 DSH 的公开服务（`ctx.*`）与本包源码，不在运行时导入 `@deepseek-ai/*` 内部包；运行时零 npm 依赖，确需引入依赖先说明理由并在 `package.json` 声明。
 - 不使用构建步骤：Host / 预设为可直接运行的 ESM；`client.js` 用 `window.__ModuleLoader__.load` 工厂格式，只 `require('react')`。
 - 不在 `document.body` 追加 DOM、不替换应用根；样式用 `--dsw-alias-*` 主题变量，不写死颜色。

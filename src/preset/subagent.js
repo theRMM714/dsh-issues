@@ -1,5 +1,5 @@
 import { PRESET_ID } from '../host/constants.js'
-import { requireString } from './args.js'
+import { requireString } from '../shared/args.js'
 
 const TOOL_NAME = 'subagent'
 

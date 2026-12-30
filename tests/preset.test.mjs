@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createIssuesService } from '../src/host/service.js'
-import { registerIssuesTools } from '../src/preset/tools.js'
+import { registerWriteTools } from '../src/preset/tools.js'
 import { registerSubagentTool } from '../src/preset/subagent.js'
 import { registerPrompt, ISSUES_PROMPT } from '../src/preset/prompt.js'
+import { apply as applyPreset } from '../preset.js'
 
 function fakeDomain() {
   const makeTable = () => {
@@ -80,13 +81,13 @@ function assertSupportedSchema(schema, label) {
   if (schema.items) assertSupportedSchema(schema.items, label)
 }
 
-test('preset registers the four issue tools, subagent, and prompt with supported schemas', () => {
+test('preset registers the write issue tools, subagent, and prompt with supported schemas', () => {
   const { ctx, tools, sections } = fakePresetContext()
-  registerIssuesTools(ctx)
+  registerWriteTools(ctx)
   registerSubagentTool(ctx)
   registerPrompt(ctx)
 
-  assert.deepEqual(tools.map(tool => tool.name), ['issues_create', 'issues_list', 'issues_get', 'issues_update', 'subagent'])
+  assert.deepEqual(tools.map(tool => tool.name), ['issues_create', 'issues_update', 'subagent'])
   for (const tool of tools) {
     assert.equal(typeof tool.description, 'string')
     assert.ok(tool.description.length > 20)
@@ -114,13 +115,23 @@ test('preset registers the four issue tools, subagent, and prompt with supported
   assert.equal(sections[0].text, ISSUES_PROMPT)
   assert.match(ISSUES_PROMPT, /@issue:<id>/)
   assert.match(ISSUES_PROMPT, /issues_create/)
+  assert.match(ISSUES_PROMPT, /issues_get/)
+  assert.match(ISSUES_PROMPT, /read-only/)
   assert.match(ISSUES_PROMPT, /subagent/)
   assert.match(ISSUES_PROMPT, /worklog/)
 })
 
-test('issue tools create, list, read, and update issues through the service', async () => {
+test('preset entry registers only the write tools, subagent, and prompt', () => {
+  const { ctx, tools, sections } = fakePresetContext()
+  applyPreset(ctx)
+  assert.deepEqual(tools.map(tool => tool.name), ['issues_create', 'issues_update', 'subagent'])
+  assert.equal(sections.length, 1)
+  assert.equal(sections[0].name, 'issues:workflow')
+})
+
+test('write issue tools create and update issues through the service', async () => {
   const { ctx, tools } = fakePresetContext()
-  registerIssuesTools(ctx)
+  registerWriteTools(ctx)
   const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]))
 
   const created = await byName.issues_create.execute({
@@ -131,13 +142,6 @@ test('issue tools create, list, read, and update issues through the service', as
   assert.equal(issue.status, 'open')
   assert.equal(issue.revision, 1)
   assert.equal(issue.worklog, 'Surveyed existing themes')
-
-  const listed = await byName.issues_list.execute({}, ownerExec)
-  assert.match(listed.content, /ISS-1 \[open\] rev 1 — Dark mode/)
-
-  const got = await byName.issues_get.execute({ id: 'ISS-1' }, ownerExec)
-  assert.equal(JSON.parse(got.content).topic, 'Add a dark theme')
-  assert.equal(JSON.parse(got.content).worklog, 'Surveyed existing themes')
 
   const updated = await byName.issues_update.execute({
     id: 'ISS-1', plan: 'Use CSS variables', status: 'planned', worklog: 'Prototype ready for review.', revision: 1,
@@ -151,9 +155,8 @@ test('issue tools create, list, read, and update issues through the service', as
   await assert.rejects(byName.issues_update.execute({ id: 'ISS-1', status: 'done', revision: 1 }, ownerExec), /revision 2, not 1/)
   await assert.rejects(byName.issues_update.execute({ id: 'ISS-1' }, ownerExec), /at least one of/)
   await assert.rejects(byName.issues_create.execute({ title: 'No topic' }, ownerExec), /"topic" must be a string/)
-  await assert.rejects(byName.issues_list.execute({ status: 'closed' }, ownerExec), /must be one of/)
-  await assert.rejects(byName.issues_list.execute({}, { agent: undefined }), /requires an agent session/)
-  await assert.rejects(byName.issues_list.execute({}, { agent: { session: { id: 's-unknown' } } }), /not attached to a workspace/)
+  await assert.rejects(byName.issues_create.execute({ title: 'T', topic: 'X' }, { agent: undefined }), /requires an agent session/)
+  await assert.rejects(byName.issues_update.execute({ id: 'ISS-1', title: 'T' }, { agent: { session: { id: 's-unknown' } } }), /not attached to a workspace/)
 })
 
 test('subagent delegates with the configured executor preset and rejects recursion', async () => {
