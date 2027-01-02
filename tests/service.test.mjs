@@ -23,9 +23,43 @@ function fakeDomain() {
     }
   }
   return {
-    tables: { issues: makeTable(), counters: makeTable(), settings: makeTable() },
+    tables: { issues: makeTable(), counters: makeTable(), settings: makeTable(), executor_model: makeTable() },
     table(name) {
       return this.tables[name]
+    },
+  }
+}
+
+/** LLM seam stand-in: two providers, reasoning metadata for some models, one provider whose catalog fails. */
+function fakeLlm() {
+  const catalog = {
+    deepseek: [
+      { provider: 'deepseek', id: 'deepseek-chat', name: 'DeepSeek Chat' },
+      { provider: 'deepseek', id: 'deepseek-reasoner', name: 'DeepSeek Reasoner' },
+    ],
+    other: [{ provider: 'other', id: 'o-1', name: 'One' }],
+  }
+  const efforts = {
+    'deepseek/deepseek-chat': ['low', 'high'],
+    'deepseek/deepseek-reasoner': ['high'],
+  }
+  return {
+    listProviders: async () => [
+      { id: 'deepseek', name: 'DeepSeek' },
+      { id: 'other', name: 'Other' },
+      { id: 'broken', name: 'Broken' },
+    ],
+    listModels: async (provider) => {
+      if (catalog[provider] === undefined) throw new Error(`provider ${provider} unavailable`)
+      return catalog[provider]
+    },
+    resolveModelInfo: async (provider, model) => {
+      const list = efforts[`${provider}/${model}`]
+      if (list === undefined) throw new Error(`unknown model ${provider}/${model}`)
+      return {
+        provider, id: model, name: model,
+        reasoning: { efforts: list.map((id) => ({ id, name: id.toUpperCase() })), defaultEffort: list[list.length - 1] },
+      }
     },
   }
 }
@@ -54,6 +88,7 @@ function fakeCtx(presets = [
       composedPreset: (agentCtx) => agentCtx.preset,
       presetForSession: () => null,
     },
+    llm: fakeLlm(),
     agents: { get: (id) => agents.get(id) },
     get(name) {
       if (name === 'agents') return this.agents
@@ -83,14 +118,16 @@ test('creates globally numbered issues, lists per workspace, and sorts by update
   assert.equal(first.workspaceId, 'ws-1')
   assert.equal(first.status, 'open')
   assert.equal(first.revision, 1)
-  assert.equal(first.worklog, '')
+  assert.deepEqual(first.worklog, [])
 
   const second = await service.createIssue('s-2', {
     title: 'Second', topic: 'Topic two', status: 'planned', worklog: '  Work started  ',
   })
   assert.equal(second.id, 'ISS-2')
   assert.equal(second.workspaceId, 'ws-2')
-  assert.equal(second.worklog, 'Work started')
+  assert.deepEqual(second.worklog.map(entry => [entry.id, entry.text]), [['W-1', 'Work started']])
+  assert.equal(second.worklog[0].createdAt, second.createdAt)
+  assert.equal(second.worklog[0].updatedAt, second.updatedAt)
 
   const other = await service.createIssue('s-1', { title: 'Other', topic: 'Third topic' })
   assert.equal(other.id, 'ISS-3')
@@ -112,14 +149,15 @@ test('updates bump revision, check expected revision, and reject unknown fields'
   const { service } = setup()
   const created = await service.createIssue('s-1', { title: 'Topic', topic: 'Initial' })
   const updated = await service.updateIssue('s-1', created.id, {
-    plan: 'Do the thing', status: 'planned', worklog: '  Discussed with the user  ',
+    plan: 'Do the thing', status: 'planned',
   }, 1)
   assert.equal(updated.revision, 2)
   assert.equal(updated.plan, 'Do the thing')
-  assert.equal(updated.worklog, 'Discussed with the user')
+  assert.deepEqual(updated.worklog, [])
   assert.equal(updated.status, 'planned')
 
   await expectCode(service.updateIssue('s-1', created.id, { status: 'in_progress' }, 1), 'issues/conflict')
+  await expectCode(service.updateIssue('s-1', created.id, { worklog: 'replaced' }, 2), 'issues/invalid')
 
   const third = await service.updateIssue('s-1', created.id, { status: 'in_progress' }, 2)
   assert.equal(third.revision, 3)
@@ -196,4 +234,81 @@ test('@ candidates appear for any session with a workspace and filter by id or t
   assert.deepEqual(standardFiltered.map(item => item.id), ['ISS-3'])
 
   assert.deepEqual(await service.candidates('missing', ''), [])
+})
+
+test('executor model inherits until configured, is validated against the LLM catalog, and can be cleared', async () => {
+  const { service } = setup()
+  assert.equal(service.readExecutorModel(), null)
+
+  await expectCode(service.setExecutorModel({ provider: 'deepseek', model: 'nope' }), 'issues/model-not-found')
+  await expectCode(service.setExecutorModel({ provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'ultra' }), 'issues/model-effort-invalid')
+  await expectCode(service.setExecutorModel({ provider: 'deepseek' }), 'issues/invalid')
+  await expectCode(service.setExecutorModel({ provider: 'deepseek', model: 'deepseek-chat', extra: 1 }), 'issues/invalid')
+  await expectCode(service.setExecutorModel('deepseek/deepseek-chat'), 'issues/invalid')
+  assert.equal(service.readExecutorModel(), null)
+
+  const withEffort = await service.setExecutorModel({ provider: 'deepseek', model: ' deepseek-chat ', reasoningEffort: 'high' })
+  assert.deepEqual(withEffort, { executorModel: { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' } })
+  assert.deepEqual(service.readExecutorModel(), { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' })
+
+  const withoutEffort = await service.setExecutorModel({ provider: 'deepseek', model: 'deepseek-reasoner' })
+  assert.deepEqual(withoutEffort, { executorModel: { provider: 'deepseek', model: 'deepseek-reasoner' } })
+  assert.equal('reasoningEffort' in service.readExecutorModel(), false)
+
+  const snapshot = await service.snapshot('s-1')
+  assert.deepEqual(snapshot.settings.executorModel, { provider: 'deepseek', model: 'deepseek-reasoner' })
+  assert.deepEqual(snapshot.models, [
+    {
+      provider: 'deepseek', providerName: 'DeepSeek', models: [
+        { id: 'deepseek-chat', name: 'DeepSeek Chat', efforts: [{ id: 'low', name: 'LOW' }, { id: 'high', name: 'HIGH' }], defaultEffort: 'high' },
+        { id: 'deepseek-reasoner', name: 'DeepSeek Reasoner', efforts: [{ id: 'high', name: 'HIGH' }], defaultEffort: 'high' },
+      ],
+    },
+    { provider: 'other', providerName: 'Other', models: [{ id: 'o-1', name: 'One' }] },
+    { provider: 'broken', providerName: 'Broken', models: [], unavailable: true },
+  ])
+
+  assert.deepEqual(await service.setExecutorModel(null), { executorModel: null })
+  assert.equal(service.readExecutorModel(), null)
+  assert.equal((await service.snapshot('s-1')).settings.executorModel, null)
+})
+
+test('work-log entries are appended, edited, and deleted one at a time with revision checks', async () => {
+  const { service } = setup()
+  const created = await service.createIssue('s-1', { title: 'Entries', topic: 'Work log' })
+  assert.deepEqual(created.worklog, [])
+
+  const first = await service.addWorklogEntry('s-1', created.id, '  Surveyed themes  ', created.revision)
+  assert.deepEqual(first.worklog.map(entry => [entry.id, entry.text]), [['W-1', 'Surveyed themes']])
+  assert.equal(first.revision, 2)
+  assert.equal(first.worklog[0].createdAt, first.updatedAt)
+
+  const second = await service.addWorklogEntry('s-1', created.id, 'Implemented toggle')
+  assert.deepEqual(second.worklog.map(entry => entry.id), ['W-1', 'W-2'])
+  assert.equal(second.revision, 3)
+
+  const edited = await service.updateWorklogEntry('s-1', created.id, 'W-1', 'Surveyed themes and tokens', second.revision)
+  assert.deepEqual(
+    edited.worklog.map(entry => [entry.id, entry.text]),
+    [['W-1', 'Surveyed themes and tokens'], ['W-2', 'Implemented toggle']],
+  )
+  assert.equal(edited.worklog[0].createdAt, first.worklog[0].createdAt)
+  assert.equal(edited.revision, 4)
+
+  const deleted = await service.deleteWorklogEntry('s-1', created.id, 'W-2', edited.revision)
+  assert.deepEqual(deleted.worklog.map(entry => entry.id), ['W-1'])
+  assert.equal(deleted.revision, 5)
+
+  // Entry ids are the lowest unused slot, so a freed id can be taken by a later entry.
+  const third = await service.addWorklogEntry('s-1', created.id, 'Verified')
+  assert.deepEqual(third.worklog.map(entry => entry.id), ['W-1', 'W-2'])
+
+  await expectCode(service.addWorklogEntry('s-1', created.id, 'x', 1), 'issues/conflict')
+  await expectCode(service.updateWorklogEntry('s-1', created.id, 'W-9', 'x'), 'issues/not-found')
+  await expectCode(service.deleteWorklogEntry('s-1', created.id, 'W-9'), 'issues/not-found')
+  await expectCode(service.addWorklogEntry('s-1', created.id, '  '), 'issues/invalid')
+  await expectCode(service.addWorklogEntry('s-2', created.id, 'x'), 'issues/not-found')
+
+  const snapshot = await service.snapshot('s-1')
+  assert.deepEqual(snapshot.issues[0].worklog.map(entry => entry.id), ['W-1', 'W-2'])
 })

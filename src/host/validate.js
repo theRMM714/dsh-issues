@@ -5,9 +5,11 @@ import {
   ISSUE_STATUSES,
   ISSUE_TEXT_MAX,
   ISSUE_TITLE_MAX,
+  MODEL_ROUTE_ID_MAX,
+  REASONING_EFFORT_MAX,
 } from './constants.js'
 
-const PATCH_FIELDS = new Set(['title', 'topic', 'plan', 'worklog', 'status'])
+const PATCH_FIELDS = new Set(['title', 'topic', 'plan', 'status'])
 
 function invalid(message) {
   return new IssuesError('issues/invalid', message)
@@ -82,11 +84,35 @@ export function normalizePatch(patch, allowedFields = [...PATCH_FIELDS]) {
     if (key === 'title') clean.title = normalizeTitle(value)
     else if (key === 'topic') clean.topic = normalizeText(value, 'topic')
     else if (key === 'plan') clean.plan = normalizeText(value, 'plan')
-    else if (key === 'worklog') clean.worklog = normalizeText(value, 'worklog')
     else if (key === 'status') clean.status = normalizeStatus(value)
   }
-  if (Object.keys(clean).length === 0) throw invalid('at least one of title, topic, plan, worklog, or status is required')
+  if (Object.keys(clean).length === 0) throw invalid('at least one of title, topic, plan, or status is required')
   return clean
+}
+
+/**
+ * Validate the text of one work-log entry.
+ * @param {unknown} value Raw text.
+ * @returns {string} Trimmed text.
+ */
+export function normalizeWorklogEntryText(value) {
+  if (typeof value !== 'string') throw invalid('text must be a string')
+  const text = value.trim()
+  if (text.length === 0) throw invalid('text must not be empty')
+  if (text.length > ISSUE_TEXT_MAX) throw invalid(`text must be at most ${ISSUE_TEXT_MAX} characters`)
+  return text
+}
+
+/**
+ * Validate a work-log entry id as supplied by a model or the panel.
+ * @param {unknown} value Raw entry id, e.g. `W-3`.
+ * @returns {string} Trimmed entry id.
+ */
+export function normalizeWorklogEntryId(value) {
+  if (typeof value !== 'string') throw invalid('entryId must be a string')
+  const id = value.trim()
+  if (id.length === 0 || id.length > ISSUE_ID_MAX) throw invalid(`entryId must be 1-${ISSUE_ID_MAX} characters`)
+  return id
 }
 
 /**
@@ -100,6 +126,36 @@ export function normalizeExecutorPresetId(value) {
   if (id.length === 0) throw invalid('preset must not be empty')
   if (id.length > EXECUTOR_PRESET_MAX) throw invalid(`preset must be at most ${EXECUTOR_PRESET_MAX} characters`)
   return id
+}
+
+function normalizeRouteId(value, field) {
+  if (typeof value !== 'string') throw invalid(`${field} must be a string`)
+  const id = value.trim()
+  if (id.length === 0) throw invalid(`${field} must not be empty`)
+  if (id.length > MODEL_ROUTE_ID_MAX) throw invalid(`${field} must be at most ${MODEL_ROUTE_ID_MAX} characters`)
+  return id
+}
+
+/**
+ * Validate an executor model route as supplied by the panel.
+ * @param {unknown} value Raw route `{ provider, model, reasoningEffort? }`.
+ * @returns {{ provider: string, model: string, reasoningEffort?: string }} Normalized route.
+ */
+export function normalizeModelRoute(value) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalid('model must be an object')
+  for (const key of Object.keys(value)) {
+    if (!['provider', 'model', 'reasoningEffort'].includes(key)) throw invalid(`model field "${key}" is not accepted`)
+  }
+  const route = {
+    provider: normalizeRouteId(value.provider, 'model.provider'),
+    model: normalizeRouteId(value.model, 'model.model'),
+  }
+  if (value.reasoningEffort !== undefined) {
+    const effort = normalizeRouteId(value.reasoningEffort, 'model.reasoningEffort')
+    if (effort.length > REASONING_EFFORT_MAX) throw invalid(`model.reasoningEffort must be at most ${REASONING_EFFORT_MAX} characters`)
+    route.reasoningEffort = effort
+  }
+  return route
 }
 
 /**

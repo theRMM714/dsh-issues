@@ -32,6 +32,13 @@ function expectIssueId(payload) {
   return payload.id
 }
 
+function expectEntryId(payload) {
+  if (typeof payload.entryId !== 'string' || payload.entryId.length < 1 || payload.entryId.length > ISSUE_ID_MAX) {
+    throw invalid('entryId must be a non-empty string.')
+  }
+  return payload.entryId
+}
+
 function expectRevision(payload) {
   if (payload.revision !== undefined && (!Number.isInteger(payload.revision) || payload.revision < 1)) {
     throw invalid('revision must be a positive integer.')
@@ -43,7 +50,7 @@ function expectPatch(value) {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw invalid('patch must be an object.')
   }
-  const allowed = ['title', 'topic', 'plan', 'worklog', 'status']
+  const allowed = ['title', 'topic', 'plan', 'status']
   for (const [key, field] of Object.entries(value)) {
     if (!allowed.includes(key)) throw invalid(`patch field "${key}" is not updatable.`)
     if (field === undefined) continue
@@ -57,9 +64,6 @@ function expectPatch(value) {
   }
   if (typeof value.plan === 'string' && value.plan.length > ISSUE_TEXT_MAX) {
     throw invalid(`patch.plan must be at most ${ISSUE_TEXT_MAX} characters.`)
-  }
-  if (typeof value.worklog === 'string' && value.worklog.length > ISSUE_TEXT_MAX) {
-    throw invalid(`patch.worklog must be at most ${ISSUE_TEXT_MAX} characters.`)
   }
   if (value.status !== undefined && !ISSUE_STATUSES.includes(value.status)) {
     throw invalid(`patch.status must be one of: ${ISSUE_STATUSES.join(', ')}.`)
@@ -108,6 +112,29 @@ export async function dispatch(service, method, payload) {
       const sessionId = expectSessionId(request)
       return service.updateIssue(sessionId, expectIssueId(request), expectPatch(request.patch), expectRevision(request))
     }
+    case 'addWorklogEntry': {
+      const request = expectPayload(payload, ['sessionId', 'id', 'text', 'revision'])
+      const sessionId = expectSessionId(request)
+      if (typeof request.text !== 'string' || request.text.length < 1 || request.text.length > ISSUE_TEXT_MAX) {
+        throw invalid(`text must be a non-empty string of at most ${ISSUE_TEXT_MAX} characters.`)
+      }
+      return service.addWorklogEntry(sessionId, expectIssueId(request), request.text, expectRevision(request))
+    }
+    case 'updateWorklogEntry': {
+      const request = expectPayload(payload, ['sessionId', 'id', 'entryId', 'text', 'revision'])
+      const sessionId = expectSessionId(request)
+      if (typeof request.text !== 'string' || request.text.length < 1 || request.text.length > ISSUE_TEXT_MAX) {
+        throw invalid(`text must be a non-empty string of at most ${ISSUE_TEXT_MAX} characters.`)
+      }
+      return service.updateWorklogEntry(
+        sessionId, expectIssueId(request), expectEntryId(request), request.text, expectRevision(request),
+      )
+    }
+    case 'deleteWorklogEntry': {
+      const request = expectPayload(payload, ['sessionId', 'id', 'entryId', 'revision'])
+      const sessionId = expectSessionId(request)
+      return service.deleteWorklogEntry(sessionId, expectIssueId(request), expectEntryId(request), expectRevision(request))
+    }
     case 'deleteIssue': {
       const request = expectPayload(payload, ['sessionId', 'id', 'revision'])
       return service.deleteIssue(expectSessionId(request), expectIssueId(request), expectRevision(request))
@@ -118,6 +145,16 @@ export async function dispatch(service, method, payload) {
         throw invalid('preset must be a non-empty string.')
       }
       return service.setExecutorPreset(request.preset)
+    }
+    case 'setExecutorModel': {
+      const request = expectPayload(payload, ['provider', 'model', 'reasoningEffort'])
+      // Neither route field means "inherit the delegating agent's model"; an
+      // effort without a route has nothing to apply to.
+      if (request.provider === undefined && request.model === undefined) {
+        if (request.reasoningEffort !== undefined) throw invalid('reasoningEffort requires provider and model.')
+        return service.setExecutorModel(null)
+      }
+      return service.setExecutorModel(request)
     }
     case 'candidates': {
       const request = expectPayload(payload, ['sessionId', 'query'])

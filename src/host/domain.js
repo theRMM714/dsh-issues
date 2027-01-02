@@ -1,23 +1,29 @@
 import {
   DOMAIN_NAME,
   DOMAIN_VERSION,
+  EXECUTOR_MODEL_KEY,
   EXECUTOR_PRESET_MAX,
   ISSUE_ID_MAX,
   ISSUE_STATUSES,
   ISSUE_TEXT_MAX,
   ISSUE_TITLE_MAX,
+  MODEL_ROUTE_ID_MAX,
+  REASONING_EFFORT_MAX,
 } from './constants.js'
 
 export {
   DEFAULT_EXECUTOR_PRESET,
   DOMAIN_NAME,
   DOMAIN_VERSION,
+  EXECUTOR_MODEL_KEY,
   EXECUTOR_PRESET_MAX,
   ISSUE_ID_MAX,
   ISSUE_STATUSES,
   ISSUE_TEXT_MAX,
   ISSUE_TITLE_MAX,
+  MODEL_ROUTE_ID_MAX,
   PRESET_ID,
+  REASONING_EFFORT_MAX,
 } from './constants.js'
 
 function isPlainObject(value) {
@@ -73,26 +79,51 @@ function recordSchema(validate) {
 }
 
 const ISSUE_KEYS = ['id', 'workspaceId', 'title', 'topic', 'plan', 'worklog', 'status', 'revision', 'createdAt', 'updatedAt']
+const WORKLOG_ENTRY_KEYS = ['id', 'text', 'createdAt', 'updatedAt']
 
 function validateIssue(value) {
-  // `worklog` was added after the first issues were stored; a record without
-  // it is read as an empty work log instead of failing the whole domain.
   expectObject(value, 'issue', ISSUE_KEYS, ['worklog'])
   expectString(value.id, 'issue.id', 1, ISSUE_ID_MAX)
   expectString(value.workspaceId, 'issue.workspaceId', 1, 512)
   expectString(value.title, 'issue.title', 1, ISSUE_TITLE_MAX)
   expectString(value.topic, 'issue.topic', 0, ISSUE_TEXT_MAX)
   expectString(value.plan, 'issue.plan', 0, ISSUE_TEXT_MAX)
-  if ('worklog' in value) expectString(value.worklog, 'issue.worklog', 0, ISSUE_TEXT_MAX)
   if (!ISSUE_STATUSES.includes(value.status)) throw new TypeError('issue.status is not a known status')
   expectInteger(value.revision, 'issue.revision', 1)
   expectInteger(value.createdAt, 'issue.createdAt', 0)
   expectInteger(value.updatedAt, 'issue.updatedAt', 0)
 }
 
+/**
+ * Read the work log as entries. A record without `worklog` (written before the
+ * field existed) or a legacy plain-text work log (one string for the whole
+ * issue) is normalized at this boundary so old records stay loadable without
+ * a storage migration; the next write stores the entry form.
+ * @param {unknown} value Stored `worklog` value.
+ * @param {object} issue The owning record, used to date a legacy entry.
+ * @returns {{ id: string, text: string, createdAt: number, updatedAt: number }[]} Entries in recorded order.
+ */
+function parseWorklogEntries(value, issue) {
+  if (value === undefined) return []
+  if (typeof value === 'string') {
+    if (value.length === 0) return []
+    return [{ id: 'W-1', text: value, createdAt: issue.createdAt, updatedAt: issue.updatedAt }]
+  }
+  if (!Array.isArray(value)) throw new TypeError('issue.worklog must be an array of entries')
+  return value.map((entry) => {
+    expectObject(entry, 'worklog entry', WORKLOG_ENTRY_KEYS)
+    expectString(entry.id, 'worklog entry.id', 1, ISSUE_ID_MAX)
+    if (!/^W-[1-9]\d*$/.test(entry.id)) throw new TypeError('worklog entry.id must have the form W-<n>')
+    expectString(entry.text, 'worklog entry.text', 1, ISSUE_TEXT_MAX)
+    expectInteger(entry.createdAt, 'worklog entry.createdAt', 0)
+    expectInteger(entry.updatedAt, 'worklog entry.updatedAt', 0)
+    return { ...entry }
+  })
+}
+
 function parseIssue(value) {
   validateIssue(value)
-  return 'worklog' in value ? value : { ...value, worklog: '' }
+  return { ...value, worklog: parseWorklogEntries(value.worklog, value) }
 }
 
 export const issueSchema = {
@@ -116,6 +147,15 @@ const settingSchema = recordSchema((value) => {
   expectString(value.value, 'setting.value', 1, EXECUTOR_PRESET_MAX)
 })
 
+const executorModelSchema = recordSchema((value) => {
+  expectObject(value, 'executorModel', ['provider', 'model', 'reasoningEffort'], ['reasoningEffort'])
+  expectString(value.provider, 'executorModel.provider', 1, MODEL_ROUTE_ID_MAX)
+  expectString(value.model, 'executorModel.model', 1, MODEL_ROUTE_ID_MAX)
+  if ('reasoningEffort' in value) {
+    expectString(value.reasoningEffort, 'executorModel.reasoningEffort', 1, REASONING_EFFORT_MAX)
+  }
+})
+
 /**
  * Domain declaration handed to `ctx.storageDomain.open()`. The storage domain
  * validates every stored record at its boundary.
@@ -127,5 +167,6 @@ export const DOMAIN_SPEC = {
     issues: { valueSchema: issueSchema },
     counters: { valueSchema: counterSchema },
     settings: { valueSchema: settingSchema },
+    executor_model: { valueSchema: executorModelSchema },
   },
 }

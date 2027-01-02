@@ -9,6 +9,8 @@ import {
   normalizeStatus,
   normalizeText,
   normalizeTitle,
+  normalizeWorklogEntryId,
+  normalizeWorklogEntryText,
 } from '../src/host/validate.js'
 
 function assertIssuesError(fn, code) {
@@ -55,13 +57,22 @@ test('issue ids are trimmed non-empty strings', () => {
 test('patches reject unknown and empty updates', () => {
   assert.deepEqual(normalizePatch({ title: ' T ', status: 'planned' }), { title: 'T', status: 'planned' })
   assert.deepEqual(normalizePatch({ plan: '' }), { plan: '' })
-  assert.deepEqual(normalizePatch({ worklog: '  Done  ' }), { worklog: 'Done' })
   assertIssuesError(() => normalizePatch({}), 'issues/invalid')
   assertIssuesError(() => normalizePatch({ workspaceId: 'other' }), 'issues/invalid')
   assertIssuesError(() => normalizePatch({ status: 'nope' }), 'issues/invalid')
-  assertIssuesError(() => normalizePatch({ worklog: 5 }), 'issues/invalid')
-  assertIssuesError(() => normalizePatch({ worklog: 'x'.repeat(20001) }), 'issues/invalid')
+  // The work log is maintained entry by entry, never through the issue patch.
+  assertIssuesError(() => normalizePatch({ worklog: 'Done' }), 'issues/invalid')
   assertIssuesError(() => normalizePatch(null), 'issues/invalid')
+})
+
+test('work-log entry text and ids validate', () => {
+  assert.equal(normalizeWorklogEntryText('  Done  '), 'Done')
+  assertIssuesError(() => normalizeWorklogEntryText(''), 'issues/invalid')
+  assertIssuesError(() => normalizeWorklogEntryText(5), 'issues/invalid')
+  assertIssuesError(() => normalizeWorklogEntryText('x'.repeat(20001)), 'issues/invalid')
+  assert.equal(normalizeWorklogEntryId(' W-2 '), 'W-2')
+  assertIssuesError(() => normalizeWorklogEntryId(''), 'issues/invalid')
+  assertIssuesError(() => normalizeWorklogEntryId('x'.repeat(65)), 'issues/invalid')
 })
 
 test('executor preset ids and revisions validate', () => {

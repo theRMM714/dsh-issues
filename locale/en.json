@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Issues",
-    "description": "Record discussed issues, plans, and execution status per workspace. View and edit them in a right-side Issues panel, mention them with @ in issues sessions, and delegate execution to a subagent using the executor preset you choose. Issues are stored in the DSH profile, not in your repository."
+    "description": "Record discussed issues, plans, and execution status per workspace. View and edit them in a right-side Issues panel, mention them with @ in issues sessions, and delegate execution to a subagent using the executor preset and model you choose. Issues are stored in the DSH profile, not in your repository."
   }
 }

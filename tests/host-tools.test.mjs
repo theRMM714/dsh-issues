@@ -14,7 +14,7 @@ function fakeDomain() {
     }
   }
   return {
-    tables: { issues: makeTable(), counters: makeTable(), settings: makeTable() },
+    tables: { issues: makeTable(), counters: makeTable(), settings: makeTable(), executor_model: makeTable() },
     table(name) { return this.tables[name] },
     async close() {},
   }
@@ -114,7 +114,7 @@ test('Host read tools read and list issues for any session bound to a workspace'
 
   const got = await byName.issues_get.execute({ id: 'ISS-1' }, ownerExec)
   assert.equal(JSON.parse(got.content).topic, 'Add a dark theme')
-  assert.equal(JSON.parse(got.content).worklog, 'Surveyed themes')
+  assert.deepEqual(JSON.parse(got.content).worklog.map(entry => [entry.id, entry.text]), [['W-1', 'Surveyed themes']])
 
   const standardListed = await byName.issues_list.execute({}, standardExec)
   assert.match(standardListed.content, /ISS-3 \[open\] rev 1 — Other workspace/)

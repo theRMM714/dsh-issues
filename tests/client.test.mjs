@@ -85,8 +85,12 @@ test('client applies locale, sidebar tab, guide entry, panel slot and one @ sour
   const zh = state.locales[0].dicts.zh
   for (const key of [
     'back', 'issueWorklog', 'worklogHint', 'delete', 'deleteIssueAria', 'deleteConfirm',
+    'worklogEmpty', 'worklogAdd', 'worklogEntryNew', 'worklogEntryText', 'worklogEntryEdit',
+    'worklogEntryDeleteAria', 'worklogEntryDeleteConfirm', 'worklogEntryAdded', 'worklogEntrySaved', 'worklogEntryDeleted', 'worklogToggleAria',
     'deleting', 'deleted', 'deleteConflict', 'deleteFailed', 'cancel',
     'newIssue', 'createIssue', 'created', 'requiredHint',
+    'modelSettings', 'modelSettingsHint', 'modelInherit', 'effortLabel', 'effortDefault', 'modelSaved',
+    'modelUnavailable', 'modelUnavailableOption', 'noModels', 'errorModelNotFound', 'errorModelEffort',
     'discardLeave', 'discardReload', 'discardChanges', 'keepEditing',
     'errorNotFound', 'errorInvalid', 'errorRecursion', 'errorPresetNotFound',
   ]) {

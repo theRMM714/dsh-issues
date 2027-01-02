@@ -15,14 +15,14 @@
 | --- | --- |
 | 纯文档 | 相对链接与路径存在、事实与代码一致（评审判断） |
 | Host 逻辑（存储 / 服务 / RPC / 全局读工具） | `node --check`；`node --test tests/*.test.mjs`（内存或临时目录存储） |
-| 预设插件（写工具 / 提示词 / 委派） | 安装后用 `cordis_inspect` 确认工具与预设行；新会话选 `issues` 预设实际调用工具；子代理落到配置的执行者预设，有读工具（若预设可见）且无写工具 |
-| 客户端（面板 / @ / 设置） | 实际打开右栏议题面板：一级菜单只含执行者预设与议题列表（含新建议题按钮与删除 X）；点击“新建议题”填写表单创建并进入详情；点击议题进入详情可编辑（含工作记录）并返回，有未保存修改时返回/刷新/重新加载出现放弃确认，保存中字段禁用；@ 候选与设置保存；任意绑定工作区的会话（含非议题会话）有议题候选 |
+| 预设插件（写工具 / 提示词 / 委派） | 安装后用 `cordis_inspect` 确认工具与预设行；新会话选 `issues` 预设实际调用工具；子代理落到配置的执行者预设，有读工具（若预设可见）且无写工具；配置执行者模型后子代理会话使用该模型与思考强度，清除配置后子代理与主 agent 同模型 |
+| 客户端（面板 / @ / 设置） | 实际打开右栏议题面板：一级菜单只含执行者预设、执行者模型与议题列表（含新建议题按钮与删除 X）；点击“新建议题”填写表单创建并进入详情；点击议题进入详情可编辑并返回，有未保存修改时返回/刷新/重新加载出现放弃确认，保存中字段禁用；工作记录按条折叠（默认展开最新一条），添加一条、编辑一条、删除一条（行内确认）后列表与时间即时更新，切换议题再回来看到保存后的条目；执行者模型下拉按 provider 分组、思考强度只列所选模型支持的档位、保存与清除生效；@ 候选与设置保存；任意绑定工作区的会话（含非议题会话）有议题候选 |
 | 清单 / patch | `node --check`、JSON 可解析、安装激活无诊断 |
 
 ## 三、安装与端到端清单
 
-- 安装或重载 bundle 后检查 `plugin_manager` 的 `application` 结果；用 `cordis_inspect` 确认 `dsh-issues` Host 服务与全局读工具 `issues_get`、`issues_list`，以及 `preset-issues` 行只注册 `issues_create`、`issues_update`、`subagent`。
-- 新会话选“议题模式”：让 agent 创建 / 更新议题；面板看到变化；`@` 插入议题并被 agent 读取；委派使用设置里的执行者预设；执行者预设会话能看到并调用 `issues_get`/`issues_list`（未被 allow/restrict 屏蔽时），看不到 `issues_create`/`issues_update`。
+- 安装或重载 bundle 后检查 `plugin_manager` 的 `application` 结果；用 `cordis_inspect` 确认 `dsh-issues` Host 服务与全局读工具 `issues_get`、`issues_list`，以及 `preset-issues` 行只注册 `issues_create`、`issues_update`、`issues_worklog_add`、`issues_worklog_edit`、`issues_worklog_delete`、`subagent`。
+- 新会话选“议题模式”：让 agent 创建 / 更新议题；面板看到变化；`@` 插入议题并被 agent 读取；委派使用设置里的执行者预设，以及设置里的执行者模型与思考强度（未设置时与主 agent 相同）；执行者预设会话能看到并调用 `issues_get`/`issues_list`（未被 allow/restrict 屏蔽时），看不到 `issues_create`/`issues_update`。
 - 标准会话：能调用 `issues_get`/`issues_list`，`@` 有当前工作区候选，看不到写工具。
 - `chat` 预设：议题工具被 allow 列表屏蔽；`@` 仍有候选，但 agent 不能调用读工具。
 - 未绑定工作区的会话：读/写工具返回明确错误，不崩溃；`@` 无候选。
