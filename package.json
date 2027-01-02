@@ -1,6 +1,6 @@
 {
   "name": "dsh-issues",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Workspace-scoped issues for DeepSeek Harness: issue tools, a right-side issues panel, @ issue mentions, and an issues preset that delegates execution to a user-chosen executor preset.",
   "type": "module",
