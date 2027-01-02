@@ -23,9 +23,11 @@ function optionalName(args) {
 
 /**
  * Register the issue preset's delegation tool. It mirrors the built-in spawn
- * `subagent` tool but reads the user-configured executor preset at call time,
- * so the child never inherits the issues preset and the user can change the
- * executor without editing the preset declaration.
+ * `subagent` tool but reads the user-configured executor preset and model
+ * route at call time, so the child never inherits the issues preset, runs on
+ * the configured model when one is set, and the user can change the executor
+ * without editing the preset declaration. Without a model route the child
+ * inherits the delegating agent's model.
  * @param {object} ctx Preset plugin context.
  */
 export function registerSubagentTool(ctx) {
@@ -34,7 +36,8 @@ export function registerSubagentTool(ctx) {
     host: 'independent',
     description: 'Delegate a self-contained task to a subagent (a separate agent that works in its own context) '
       + 'to offload implementation, investigation, or verification so it does not consume this conversation\'s '
-      + 'context. The subagent runs with the executor preset the user configured for issues; you cannot choose it. '
+      + 'context. The subagent runs with the executor preset and model the user configured for issues; '
+      + 'you cannot choose them. '
       + 'The subagent returns its result, not its intermediate steps. This tool starts an independently managed '
       + 'subagent and immediately returns its name. If you are still online when it finishes, the runtime '
       + 'automatically delivers its completion notice. The notice includes the final answer unless the child sent '
@@ -105,6 +108,14 @@ export function registerSubagentTool(ctx) {
       const maxDepth = typeof ctx.subagents.resolveMaxDepth === 'function'
         ? ctx.subagents.resolveMaxDepth(undefined)
         : undefined
+      const model = ctx.issues.readExecutorModel()
+      const agentOptions = model === null
+        ? undefined
+        : {
+          provider: model.provider,
+          model: model.model,
+          ...(model.reasoningEffort === undefined ? {} : { reasoningEffort: model.reasoningEffort }),
+        }
       const started = await ctx.subagents.startActivation({
         provider: 'spawn',
         label: description,
@@ -112,6 +123,7 @@ export function registerSubagentTool(ctx) {
         prompt: [{ type: 'text', text: prompt }],
         parent,
         agentPreset: executor,
+        ...(agentOptions === undefined ? {} : { agentOptions }),
         ...(maxDepth === undefined ? {} : { maxDepth }),
         signal: exec.signal,
         delivery: 'parent',

@@ -28,6 +28,10 @@
 - 从议题预设删除 `subagent_fork`：fork 不支持独立预设，会继承父方 `issues` 预设并带上议题写工具。
 - 运行时负责完成通知、并发与清理；输出与内置委派工具一致（`{ kind: 'activation', name }` + `presentationMeta`），以复用子代理界面。
 - 不向模型暴露 `agent_preset` 参数：执行者由用户决定。
+- 执行者模型与思考强度同样由用户在面板配置，工具不暴露 `provider` / `model` / `reasoning_effort`：未配置时不传 `agentOptions`，spawn 后端按 `resolveChildAgentOptions` 复制主 agent 当前的 provider/model/reasoningEffort（这是改动前的既有行为）；配置后把 `{ provider, model, reasoningEffort? }` 作为 `agentOptions` 传入，未配置 effort 时由子代理管理器清掉继承的 effort、交给模型默认值。
+- 不复用 DSH 设置页的“默认子 agent 模型”：该值只被 `dsh-tool-subagent` 实例读取，本插件直接调用 `startActivation`，需自带设置与校验。模型目录由 Host 用 `ctx.llm.listProviders` / `listModels` / `resolveModelInfo` 构建并随 `snapshot` 下发，客户端不直连 DSH 的模型 Remote（遵守客户端只走 `/dsh-issues` 的分层约束）。
+- 思考强度只允许 adapter 声明的档位，不做自由输入：与 DSH 内置模型选择器一致，避免存下模型不支持的值。已保存但目录里消失的路由保留显示并告警，而不是静默清除，避免用户无感知地丢失配置。
+- 路由存于新表 `executor_model`（表名须为小写 snake_case）而非扩展 `settings` 表的 schema：`settings` 的值是字符串，模型路由是结构化对象，分表存储让两张表的 schema 各自单一，也不需要版本迁移。
 
 ## 5. 读取工具全局注册，写入只在议题预设；`@` 候选按工作区放开
 
@@ -49,12 +53,15 @@
 
 ## 7. agent 自己维护执行状态
 
-- 子代理完成后由运行时通知主 agent；主 agent 根据结果调用 `issues_update`；不自动把子代理运行与议题关联。子代理只读议题，不更新议题，工作记录与状态由议题 agent 维护。
+- 子代理完成后由运行时通知主 agent；主 agent 根据结果调用 `issues_update` 改状态、用 `issues_worklog_add` 追加工作记录；不自动把子代理运行与议题关联。子代理只读议题，不更新议题，工作记录与状态由议题 agent 维护。
 
 ## 8. 议题模型与工具面
 
 - 状态：`open`（讨论中）、`planned`（方案已定）、`in_progress`（执行中）、`done`（已完成）、`dropped`（已放弃）。
-- 字段：标题、议题（`topic`）、方案（`plan`）、工作记录（`worklog`）、状态、`revision` 与时间戳。工作记录为纯文本，与 `plan` 分开：`plan` 记已确定的方案，`worklog` 记实际做过、改动或验证过的事实；提示词要求 agent 保留旧记录并追加新条目，用户可在详情表单编辑。
+- 字段：标题、议题（`topic`）、方案（`plan`）、工作记录（`worklog`）、状态、`revision` 与时间戳。工作记录是条目数组，与 `plan` 分开：`plan` 记已确定的方案，`worklog` 记实际做过、改动或验证过的事实。
+- 工作记录按条存储、逐条增改删，不提供整体覆盖：此前它是一段纯文本，agent 每次更新都要回传全文，提示词里“追加而非覆盖”的约束无法阻止误改历史。现在 `issues_update` 不再接受 `worklog`，agent 与面板都通过同一组逐条方法写入，每条带编号与时间；历史条目只会因为一次明确的 edit 或 delete 而变化。删除条目的工具同样提供给 agent（误记的条目应由记录者清理），提示词要求删除他人所写条目前先确认。
+- 旧数据在存储读取边界归一化（缺字段读作空数组，纯文本读作第一条记录），不做版本迁移：这是和既有“缺 `worklog` 读作空”相同的一次性读时转换，不引入版本号或兼容分支。
+- 条目编号取议题内最小空闲的 `W-<n>` 而不是持久计数器：编号只用于定位条目，不值得为此在议题记录上多维护一个随删除仍单调的字段；代价是删除末尾条目后编号可被复用，已写入产品边界。
 - 工具：`issues_get`、`issues_list` 由 Host 插件全局注册；`issues_create`、`issues_update`、`subagent` 在 `issues` 预设注册。
 - 创建与更新在工具和面板两侧都可用，共用 `ctx.issues` 服务；id 由同一计数器分配。
 - 删除不在工具面内，只由面板发起；删除不可撤销且 id 不复用。
@@ -62,7 +69,7 @@
 
 ## 非目标（v1）
 
-- 不做议题依赖、优先级、评论流或富文本；工作记录是议题内的纯文本字段，不做结构化条目或独立表。
+- 不做议题依赖、优先级、评论流或富文本；工作记录是议题内的条目数组，不做独立表、嵌套或附件。
 - 不向非议题预设提供议题写工具或删除能力。
 - 不自动同步标准预设的未来变更。
 - 不做多平台自动化测试。

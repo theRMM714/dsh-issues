@@ -13,11 +13,12 @@ function fakeDomain() {
       store,
       get: (key) => store.get(key),
       entries: () => store.entries(),
+      async delete(key) { return store.delete(key) },
       async put(key, value) { store.set(key, JSON.parse(JSON.stringify(value))) },
     }
   }
   return {
-    tables: { issues: makeTable(), counters: makeTable(), settings: makeTable() },
+    tables: { issues: makeTable(), counters: makeTable(), settings: makeTable(), executor_model: makeTable() },
     table(name) { return this.tables[name] },
   }
 }
@@ -49,6 +50,14 @@ function fakePresetContext() {
       list: async () => presets,
       composedPreset: (agentCtx) => agentCtx.preset,
       presetForSession: () => null,
+    },
+    llm: {
+      listProviders: async () => [{ id: 'deepseek', name: 'DeepSeek' }],
+      listModels: async () => [{ provider: 'deepseek', id: 'deepseek-chat', name: 'DeepSeek Chat' }],
+      resolveModelInfo: async (provider, model) => ({
+        provider, id: model, name: model,
+        reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], defaultEffort: 'high' },
+      }),
     },
     workspaceRegistry,
     get(name) {
@@ -87,7 +96,7 @@ test('preset registers the write issue tools, subagent, and prompt with supporte
   registerSubagentTool(ctx)
   registerPrompt(ctx)
 
-  assert.deepEqual(tools.map(tool => tool.name), ['issues_create', 'issues_update', 'subagent'])
+  assert.deepEqual(tools.map(tool => tool.name), ['issues_create', 'issues_update', 'issues_worklog_add', 'issues_worklog_edit', 'issues_worklog_delete', 'subagent'])
   for (const tool of tools) {
     assert.equal(typeof tool.description, 'string')
     assert.ok(tool.description.length > 20)
@@ -107,8 +116,8 @@ test('preset registers the write issue tools, subagent, and prompt with supporte
 
   const create = tools.find(tool => tool.name === 'issues_create')
   const update = tools.find(tool => tool.name === 'issues_update')
-  assert.match(create.parameters.properties.worklog.description, /Work log/)
-  assert.match(update.parameters.properties.worklog.description, /work log/i)
+  assert.match(create.parameters.properties.worklog.description, /work-log entry/)
+  assert.equal(update.parameters.properties.worklog, undefined)
 
   assert.equal(sections.length, 1)
   assert.equal(sections[0].name, 'issues:workflow')
@@ -118,13 +127,14 @@ test('preset registers the write issue tools, subagent, and prompt with supporte
   assert.match(ISSUES_PROMPT, /issues_get/)
   assert.match(ISSUES_PROMPT, /read-only/)
   assert.match(ISSUES_PROMPT, /subagent/)
-  assert.match(ISSUES_PROMPT, /worklog/)
+  assert.match(ISSUES_PROMPT, /issues_worklog_add/)
+  assert.match(ISSUES_PROMPT, /issues_worklog_delete/)
 })
 
 test('preset entry registers only the write tools, subagent, and prompt', () => {
   const { ctx, tools, sections } = fakePresetContext()
   applyPreset(ctx)
-  assert.deepEqual(tools.map(tool => tool.name), ['issues_create', 'issues_update', 'subagent'])
+  assert.deepEqual(tools.map(tool => tool.name), ['issues_create', 'issues_update', 'issues_worklog_add', 'issues_worklog_edit', 'issues_worklog_delete', 'subagent'])
   assert.equal(sections.length, 1)
   assert.equal(sections[0].name, 'issues:workflow')
 })
@@ -141,16 +151,16 @@ test('write issue tools create and update issues through the service', async () 
   assert.equal(issue.id, 'ISS-1')
   assert.equal(issue.status, 'open')
   assert.equal(issue.revision, 1)
-  assert.equal(issue.worklog, 'Surveyed existing themes')
+  assert.deepEqual(issue.worklog.map(entry => [entry.id, entry.text]), [['W-1', 'Surveyed existing themes']])
 
   const updated = await byName.issues_update.execute({
-    id: 'ISS-1', plan: 'Use CSS variables', status: 'planned', worklog: 'Prototype ready for review.', revision: 1,
+    id: 'ISS-1', plan: 'Use CSS variables', status: 'planned', revision: 1,
   }, ownerExec)
   const next = JSON.parse(updated.content)
   assert.equal(next.revision, 2)
   assert.equal(next.status, 'planned')
   assert.equal(next.plan, 'Use CSS variables')
-  assert.equal(next.worklog, 'Prototype ready for review.')
+  assert.deepEqual(next.worklog.map(entry => entry.text), ['Surveyed existing themes'])
 
   await assert.rejects(byName.issues_update.execute({ id: 'ISS-1', status: 'done', revision: 1 }, ownerExec), /revision 2, not 1/)
   await assert.rejects(byName.issues_update.execute({ id: 'ISS-1' }, ownerExec), /at least one of/)
@@ -192,4 +202,56 @@ test('subagent delegates with the configured executor preset and rejects recursi
   await assert.rejects(subagent.execute({ description: 'No agent', prompt: 'x' }, { agent: undefined }), /requires a calling agent/)
   await assert.rejects(subagent.execute({ description: ' ' , prompt: 'x' }, ownerExec), /must not be empty/)
   assert.equal(activations.length, 2)
+})
+
+test('subagent delegates on the configured executor model and effort, or inherits when none is set', async () => {
+  const { ctx, tools, activations } = fakePresetContext()
+  registerSubagentTool(ctx)
+  const subagent = tools.find(tool => tool.name === 'subagent')
+
+  await subagent.execute({ description: 'Inherit', prompt: 'Do the work.' }, ownerExec)
+  assert.equal('agentOptions' in activations[0], false)
+  assert.match(subagent.description, /executor preset and model the user configured/)
+
+  await ctx.issues.setExecutorModel({ provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' })
+  await subagent.execute({ description: 'Configured', prompt: 'Do the work.' }, ownerExec)
+  assert.deepEqual(activations[1].agentOptions, { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' })
+  assert.equal(activations[1].agentPreset, 'standard')
+
+  await ctx.issues.setExecutorModel({ provider: 'deepseek', model: 'deepseek-chat' })
+  await subagent.execute({ description: 'Default effort', prompt: 'Do the work.' }, ownerExec)
+  assert.deepEqual(activations[2].agentOptions, { provider: 'deepseek', model: 'deepseek-chat' })
+
+  await ctx.issues.setExecutorModel(null)
+  await subagent.execute({ description: 'Inherit again', prompt: 'Do the work.' }, ownerExec)
+  assert.equal('agentOptions' in activations[3], false)
+})
+
+test('work-log tools add, edit, and delete one entry each', async () => {
+  const { ctx, tools } = fakePresetContext()
+  registerWriteTools(ctx)
+  const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]))
+  const created = JSON.parse((await byName.issues_create.execute({ title: 'T', topic: 'X' }, ownerExec)).content)
+  assert.deepEqual(created.worklog, [])
+
+  const added = JSON.parse((await byName.issues_worklog_add.execute({
+    id: created.id, text: '  Handed off to subagent  ', revision: created.revision,
+  }, ownerExec)).content)
+  assert.deepEqual(added.worklog.map(entry => [entry.id, entry.text]), [['W-1', 'Handed off to subagent']])
+  assert.equal(added.revision, created.revision + 1)
+
+  const edited = JSON.parse((await byName.issues_worklog_edit.execute({
+    id: created.id, entryId: 'W-1', text: 'Handed off; waiting', revision: added.revision,
+  }, ownerExec)).content)
+  assert.deepEqual(edited.worklog.map(entry => entry.text), ['Handed off; waiting'])
+
+  const removed = JSON.parse((await byName.issues_worklog_delete.execute({
+    id: created.id, entryId: 'W-1', revision: edited.revision,
+  }, ownerExec)).content)
+  assert.deepEqual(removed.worklog, [])
+
+  await assert.rejects(byName.issues_worklog_add.execute({ id: created.id }, ownerExec), /"text" is required/)
+  await assert.rejects(byName.issues_worklog_edit.execute({ id: created.id, text: 'x' }, ownerExec), /"entryId" is required/)
+  await assert.rejects(byName.issues_worklog_edit.execute({ id: created.id, entryId: 'W-9', text: 'x' }, ownerExec), /not found/)
+  await assert.rejects(byName.issues_update.execute({ id: created.id, worklog: 'x' }, ownerExec), /provide at least one of title, topic, plan, or status/)
 })

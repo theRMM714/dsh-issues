@@ -32,7 +32,18 @@ window.__ModuleLoader__.load({
       issueTopic: 'Topic',
       issuePlan: 'Plan',
       issueWorklog: 'Work log',
-      worklogHint: 'Record what was actually done, changed, or verified. Append new entries rather than overwriting earlier ones.',
+      worklogHint: 'Each entry records one fact about work actually done, changed, or verified. Add a new entry for new work; edit an entry only to correct it.',
+      worklogEmpty: 'No work log entries yet.',
+      worklogAdd: 'Add entry',
+      worklogEntryNew: 'New entry',
+      worklogEntryText: 'Entry text',
+      worklogEntryEdit: 'Edit',
+      worklogEntryDeleteAria: 'Delete entry {id}',
+      worklogEntryDeleteConfirm: 'Delete entry {id}? This cannot be undone.',
+      worklogEntryAdded: 'Entry added.',
+      worklogEntrySaved: 'Entry saved.',
+      worklogEntryDeleted: 'Entry deleted.',
+      worklogToggleAria: 'Show or hide entry {id}',
       requiredHint: 'Title and topic are required.',
       discardLeave: 'Discard unsaved changes and go back to the list?',
       discardReload: 'Discard unsaved changes and reload?',
@@ -47,6 +58,17 @@ window.__ModuleLoader__.load({
       settings: 'Executor preset',
       settingsHint: 'Subagents created by the issues agent run with this preset. The issues preset itself is not available.',
       presetSaved: 'Executor preset saved.',
+      modelSettings: 'Executor model',
+      modelSettingsHint: 'Subagents created by the issues agent run with this model and reasoning effort. “Same as issues agent” lets each subagent use the model of the agent that delegated to it.',
+      modelInherit: 'Same as issues agent',
+      effortLabel: 'Reasoning effort',
+      effortDefault: 'Model default',
+      modelSaved: 'Executor model saved.',
+      modelUnavailable: 'The saved model is not currently offered by any provider; subagents may fail to start until you choose another.',
+      modelUnavailableOption: '{provider} / {model} (unavailable)',
+      noModels: 'No models are available.',
+      errorModelNotFound: 'That model is not available.',
+      errorModelEffort: 'That reasoning effort is not supported by the model.',
       delete: 'Delete',
       deleteIssueAria: 'Delete {id}',
       deleteConfirm: 'Delete {id} “{title}”? This cannot be undone.',
@@ -87,7 +109,18 @@ window.__ModuleLoader__.load({
       issueTopic: '议题',
       issuePlan: '方案',
       issueWorklog: '工作记录',
-      worklogHint: '记录实际做过、改动或验证过的内容；追加新记录，不要覆盖旧记录。',
+      worklogHint: '每条记录只写一件实际做过、改动或验证过的事。新的进展添加新记录；编辑只用于更正。',
+      worklogEmpty: '还没有工作记录。',
+      worklogAdd: '添加记录',
+      worklogEntryNew: '新记录',
+      worklogEntryText: '记录内容',
+      worklogEntryEdit: '编辑',
+      worklogEntryDeleteAria: '删除记录 {id}',
+      worklogEntryDeleteConfirm: '删除记录 {id}？此操作不可撤销。',
+      worklogEntryAdded: '记录已添加。',
+      worklogEntrySaved: '记录已保存。',
+      worklogEntryDeleted: '记录已删除。',
+      worklogToggleAria: '展开或折叠记录 {id}',
       requiredHint: '标题和议题为必填项。',
       discardLeave: '放弃未保存的修改并返回列表？',
       discardReload: '放弃未保存的修改并重新加载？',
@@ -102,6 +135,17 @@ window.__ModuleLoader__.load({
       settings: '执行者预设',
       settingsHint: '议题 agent 创建的子代理使用这个预设运行。议题预设本身不可选。',
       presetSaved: '执行者预设已保存。',
+      modelSettings: '执行者模型',
+      modelSettingsHint: '议题 agent 创建的子代理使用这个模型与思考强度运行。选择“同议题 agent”时，子代理沿用委派它的 agent 当前使用的模型。',
+      modelInherit: '同议题 agent',
+      effortLabel: '思考强度',
+      effortDefault: '模型默认',
+      modelSaved: '执行者模型已保存。',
+      modelUnavailable: '已保存的模型当前没有任何 provider 提供；子代理可能无法启动，请改选其他模型。',
+      modelUnavailableOption: '{provider} / {model}（不可用）',
+      noModels: '当前没有可用模型。',
+      errorModelNotFound: '该模型不可用。',
+      errorModelEffort: '该模型不支持这个思考强度。',
       delete: '删除',
       deleteIssueAria: '删除 {id}',
       deleteConfirm: '删除 {id}「{title}」？此操作不可撤销。',
@@ -165,6 +209,21 @@ window.__ModuleLoader__.load({
       '.dsh-issues-input,.dsh-issues-textarea{width:100%;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;padding:6px 8px}',
       '.dsh-issues-textarea{resize:vertical;min-height:64px}',
       '.dsh-issues-worklog{min-height:96px}',
+      '.dsh-issues-entries{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;overflow:hidden}',
+      '.dsh-issues-entry{border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.dsh-issues-entry:last-child{border-bottom:0}',
+      '.dsh-issues-entry-head{display:flex;align-items:center;gap:4px;min-width:0;padding-right:2px}',
+      '.dsh-issues-entry-actions{display:flex;flex:none;align-items:center}',
+      '.dsh-issues-entry-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:7px 0 7px 8px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}',
+      '.dsh-issues-entry-id{flex:none;font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;min-width:32px}',
+      '.dsh-issues-entry-time{flex:none;font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.dsh-issues-entry-preview{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dsh-issues-entry-body{padding:0 10px 8px 8px;white-space:pre-wrap;overflow-wrap:anywhere}',
+      '.dsh-issues-entry-editor{display:flex;flex-direction:column;gap:6px;padding:0 8px 8px}',
+      '.dsh-issues-entry-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px}',
+      '.dsh-issues-entry-btn{appearance:none;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;padding:2px 6px;border-radius:4px;cursor:pointer}',
+      '.dsh-issues-entry-btn:hover{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2)}',
+      '.dsh-issues-entry-btn-danger:hover{color:var(--dsw-alias-state-error-primary)}',
       '.dsh-issues-btn{appearance:none;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;padding:4px 10px;cursor:pointer;white-space:nowrap}',
       '.dsh-issues-btn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}',
       '.dsh-issues-btn:disabled{opacity:.5;cursor:default}',
@@ -210,13 +269,12 @@ window.__ModuleLoader__.load({
         title: issue.title,
         topic: issue.topic,
         plan: issue.plan ?? '',
-        worklog: issue.worklog ?? '',
         status: issue.status,
       }
     }
 
     function emptyDraft() {
-      return { title: '', topic: '', plan: '', worklog: '', status: 'open' }
+      return { title: '', topic: '', plan: '', status: 'open' }
     }
 
     function formatTime(ms) {
@@ -233,7 +291,18 @@ window.__ModuleLoader__.load({
       if (code === 'issues/invalid') return t('errorInvalid')
       if (code === 'issues/recursion') return t('errorRecursion')
       if (code === 'issues/preset-not-found') return t('errorPresetNotFound')
+      if (code === 'issues/model-not-found') return t('errorModelNotFound')
+      if (code === 'issues/model-effort-invalid') return t('errorModelEffort')
       return t(fallbackKey, { message: err && err.message ? err.message : String(err) })
+    }
+
+    function sameModelRoute(a, b) {
+      if (a === null || b === null) return a === b
+      return a.provider === b.provider && a.model === b.model && (a.reasoningEffort ?? '') === (b.reasoningEffort ?? '')
+    }
+
+    function modelRouteKey(route) {
+      return JSON.stringify([route.provider, route.model])
     }
 
     function IssuesPanel(props) {
@@ -251,6 +320,24 @@ window.__ModuleLoader__.load({
       const [executor, setExecutor] = useState('')
       const [savingPreset, setSavingPreset] = useState(false)
       const [presetNotice, setPresetNotice] = useState(null)
+      const [modelRoute, setModelRoute] = useState(null)
+      const [savingModel, setSavingModel] = useState(false)
+      const [modelNotice, setModelNotice] = useState(null)
+      // Work-log entries are edited one at a time, outside the issue draft:
+      // `expandedEntries === null` means "only the newest entry is expanded".
+      const [expandedEntries, setExpandedEntries] = useState(null)
+      const [entryEdit, setEntryEdit] = useState(null)
+      const [entrySaving, setEntrySaving] = useState(false)
+      const [entryError, setEntryError] = useState(null)
+      const [entryNotice, setEntryNotice] = useState(null)
+      const [deleteEntryId, setDeleteEntryId] = useState(null)
+      const resetEntryState = () => {
+        setExpandedEntries(null)
+        setEntryEdit(null)
+        setEntryError(null)
+        setEntryNotice(null)
+        setDeleteEntryId(null)
+      }
       const [deleteId, setDeleteId] = useState(null)
       const [deleting, setDeleting] = useState(false)
       const [deleteError, setDeleteError] = useState(null)
@@ -276,11 +363,14 @@ window.__ModuleLoader__.load({
           const viewed = wanted !== null ? issues.find(issue => issue.id === wanted) : undefined
           setSnapshot({ ...value, issues })
           setExecutor(value.settings && value.settings.executorPreset ? value.settings.executorPreset : '')
+          setModelRoute(value.settings && value.settings.executorModel ? { ...value.settings.executorModel } : null)
           setDeleteId(null)
           setDeleteError(null)
           setListNotice(null)
           setNotice(null)
           setSaveError(null)
+          setModelNotice(null)
+          resetEntryState()
           if (viewed !== undefined) {
             setCreating(false)
             setViewId(viewIdRef.current)
@@ -317,6 +407,7 @@ window.__ModuleLoader__.load({
         setListNotice(null)
         focusTitleRef.current = true
         setDiscardAction(null)
+        resetEntryState()
       }
 
       const openCreate = () => {
@@ -331,6 +422,7 @@ window.__ModuleLoader__.load({
         setListNotice(null)
         focusTitleRef.current = true
         setDiscardAction(null)
+        resetEntryState()
       }
 
       const leaveDetail = () => {
@@ -341,6 +433,7 @@ window.__ModuleLoader__.load({
         setSaveError(null)
         setNotice(null)
         setDiscardAction(null)
+        resetEntryState()
       }
 
       const saveIssue = async () => {
@@ -357,7 +450,6 @@ window.__ModuleLoader__.load({
               title: draft.title,
               topic: draft.topic,
               plan: draft.plan,
-              worklog: draft.worklog,
               status: draft.status,
             })
             viewIdRef.current = issue.id
@@ -379,7 +471,6 @@ window.__ModuleLoader__.load({
               title: draft.title,
               topic: draft.topic,
               plan: draft.plan,
-              worklog: draft.worklog,
               status: draft.status,
             },
             revision: current.revision,
@@ -410,6 +501,23 @@ window.__ModuleLoader__.load({
           setPresetNotice({ kind: 'error', text: errorText(t, err, 'saveFailed') })
         } finally {
           setSavingPreset(false)
+        }
+      }
+
+      const saveModel = async () => {
+        setSavingModel(true)
+        setModelNotice(null)
+        try {
+          const value = await rpc('setExecutorModel', modelRoute === null ? {} : modelRoute)
+          setSnapshot(prev => (prev === null
+            ? prev
+            : { ...prev, settings: { ...prev.settings, executorModel: value.executorModel } }))
+          setModelRoute(value.executorModel === null ? null : { ...value.executorModel })
+          setModelNotice({ kind: 'ok', text: t('modelSaved') })
+        } catch (err) {
+          setModelNotice({ kind: 'error', text: errorText(t, err, 'saveFailed') })
+        } finally {
+          setSavingModel(false)
         }
       }
 
@@ -460,13 +568,95 @@ window.__ModuleLoader__.load({
         ? null
         : (snapshot.issues.find(item => item.id === viewId) || null)
       const inDetail = creating || (viewing !== null && draft !== null)
+      const entries = viewing === null ? [] : (Array.isArray(viewing.worklog) ? viewing.worklog : [])
+      const defaultOpenEntryIds = () => new Set(entries.length === 0 ? [] : [entries[entries.length - 1].id])
+      const entryIsOpen = (entryId) => (expandedEntries === null
+        ? defaultOpenEntryIds().has(entryId)
+        : expandedEntries.has(entryId))
+      const toggleEntry = (entryId) => setExpandedEntries((prev) => {
+        const next = prev === null ? defaultOpenEntryIds() : new Set(prev)
+        if (next.has(entryId)) next.delete(entryId)
+        else next.add(entryId)
+        return next
+      })
+      const expandEntry = (entryId) => setExpandedEntries((prev) => {
+        const next = prev === null ? defaultOpenEntryIds() : new Set(prev)
+        next.add(entryId)
+        return next
+      })
+
+      const applyIssue = (issue) => setSnapshot(prev => (prev === null
+        ? prev
+        : { ...prev, issues: sortIssues(prev.issues.map(item => (item.id === issue.id ? issue : item))) }))
+
+      const startAddEntry = () => {
+        setEntryNotice(null)
+        setEntryError(null)
+        setDeleteEntryId(null)
+        setEntryEdit({ entryId: 'new', text: '' })
+      }
+
+      const startEditEntry = (entry) => {
+        setEntryNotice(null)
+        setEntryError(null)
+        setDeleteEntryId(null)
+        expandEntry(entry.id)
+        setEntryEdit({ entryId: entry.id, text: entry.text })
+      }
+
+      const cancelEntryEdit = () => {
+        if (entrySaving) return
+        setEntryEdit(null)
+        setEntryError(null)
+      }
+
+      const saveEntry = async () => {
+        if (entryEdit === null || viewing === null) return
+        const text = entryEdit.text.trim()
+        if (text === '') return
+        setEntrySaving(true)
+        setEntryError(null)
+        setEntryNotice(null)
+        try {
+          const issue = entryEdit.entryId === 'new'
+            ? await rpc('addWorklogEntry', { sessionId, id: viewing.id, text, revision: viewing.revision })
+            : await rpc('updateWorklogEntry', { sessionId, id: viewing.id, entryId: entryEdit.entryId, text, revision: viewing.revision })
+          applyIssue(issue)
+          const savedId = entryEdit.entryId === 'new' ? issue.worklog[issue.worklog.length - 1].id : entryEdit.entryId
+          expandEntry(savedId)
+          setEntryEdit(null)
+          setEntryNotice(t(entryEdit.entryId === 'new' ? 'worklogEntryAdded' : 'worklogEntrySaved'))
+        } catch (err) {
+          setEntryError(errorText(t, err, 'saveFailed', 'conflict'))
+        } finally {
+          setEntrySaving(false)
+        }
+      }
+
+      const deleteEntry = async (entryId) => {
+        if (viewing === null) return
+        setEntrySaving(true)
+        setEntryError(null)
+        setEntryNotice(null)
+        try {
+          const issue = await rpc('deleteWorklogEntry', { sessionId, id: viewing.id, entryId, revision: viewing.revision })
+          applyIssue(issue)
+          setDeleteEntryId(null)
+          setEntryEdit(prev => (prev !== null && prev.entryId === entryId ? null : prev))
+          setExpandedEntries(prev => (prev === null ? null : new Set([...prev].filter(id => id !== entryId))))
+          setEntryNotice(t('worklogEntryDeleted'))
+        } catch (err) {
+          setEntryError(errorText(t, err, 'deleteFailed', 'conflict'))
+        } finally {
+          setEntrySaving(false)
+        }
+      }
       const canSave = draft !== null && draft.title.trim() !== '' && (!creating || draft.topic.trim() !== '')
       const cleanDraft = creating ? emptyDraft() : (viewing === null ? null : draftOf(viewing))
       const dirty = draft !== null && cleanDraft !== null && (
         draft.title !== cleanDraft.title
         || draft.topic !== cleanDraft.topic
         || draft.plan !== cleanDraft.plan
-        || draft.worklog !== cleanDraft.worklog
         || draft.status !== cleanDraft.status
       )
       const requestLeave = () => {
@@ -531,6 +721,93 @@ window.__ModuleLoader__.load({
           : null,
       )
 
+      const modelGroups = snapshot !== null && Array.isArray(snapshot.models) ? snapshot.models : []
+      const savedModel = snapshot !== null && snapshot.settings && snapshot.settings.executorModel
+        ? snapshot.settings.executorModel
+        : null
+      const catalogEntryOf = (route) => {
+        if (route === null) return null
+        const group = modelGroups.find(candidate => candidate.provider === route.provider)
+        if (group === undefined) return null
+        return group.models.find(entry => entry.id === route.model) ?? null
+      }
+      const draftEntry = catalogEntryOf(modelRoute)
+      const savedModelMissing = catalogEntryOf(savedModel) === null
+      const effortChoices = draftEntry !== null && Array.isArray(draftEntry.efforts) ? draftEntry.efforts.slice() : []
+      if (modelRoute !== null && modelRoute.reasoningEffort !== undefined
+        && !effortChoices.some(effort => effort.id === modelRoute.reasoningEffort)) {
+        // Keep a saved effort selectable when its model is not in the catalog or no longer advertises it.
+        effortChoices.push({ id: modelRoute.reasoningEffort, name: modelRoute.reasoningEffort })
+      }
+
+      const renderModelSection = () => h('div', { className: 'dsh-issues-section' },
+        h('label', { className: 'dsh-issues-section-title', htmlFor: uid + '-model' }, t('modelSettings')),
+        h('div', { className: 'dsh-issues-row' },
+          h('select', {
+            id: uid + '-model', className: 'dsh-issues-input', disabled: savingModel,
+            value: modelRoute === null ? '' : modelRouteKey(modelRoute),
+            onChange: (event) => {
+              const raw = event.target.value
+              setModelNotice(null)
+              if (raw === '') {
+                setModelRoute(null)
+                return
+              }
+              const [provider, model] = JSON.parse(raw)
+              setModelRoute({ provider, model })
+            },
+          },
+            h('option', { value: '' }, t('modelInherit')),
+            savedModel !== null && savedModelMissing
+              ? h('option', { value: modelRouteKey(savedModel) },
+                t('modelUnavailableOption', { provider: savedModel.provider, model: savedModel.model }))
+              : null,
+            modelGroups.map(group => h('optgroup', {
+              key: group.provider, label: group.providerName, disabled: group.unavailable === true,
+            }, group.models.map(entry => h('option', {
+              key: entry.id, value: JSON.stringify([group.provider, entry.id]),
+            }, entry.name && entry.name !== entry.id ? `${entry.name} (${entry.id})` : entry.id)))),
+          ),
+        ),
+        h('div', { className: 'dsh-issues-row' },
+          h('label', { className: 'dsh-issues-label', htmlFor: uid + '-effort' }, t('effortLabel')),
+          h('select', {
+            id: uid + '-effort', className: 'dsh-issues-input',
+            disabled: savingModel || modelRoute === null || effortChoices.length === 0,
+            value: modelRoute !== null && modelRoute.reasoningEffort !== undefined ? modelRoute.reasoningEffort : '',
+            onChange: (event) => {
+              const effort = event.target.value
+              setModelNotice(null)
+              setModelRoute(prev => (prev === null
+                ? prev
+                : { ...prev, ...(effort === '' ? { reasoningEffort: undefined } : { reasoningEffort: effort }) }))
+            },
+          },
+            h('option', { value: '' }, t('effortDefault')),
+            effortChoices.map(effort => h('option', { key: effort.id, value: effort.id },
+              effort.name && effort.name !== effort.id ? `${effort.name} (${effort.id})` : effort.id)),
+          ),
+        ),
+        h('div', { className: 'dsh-issues-row' },
+          h('button', {
+            type: 'button', className: 'dsh-issues-btn',
+            disabled: savingModel || sameModelRoute(modelRoute, savedModel),
+            onClick: saveModel,
+          }, savingModel ? t('saving') : t('save')),
+        ),
+        h('div', { className: 'dsh-issues-hint' }, t('modelSettingsHint')),
+        savedModel !== null && savedModelMissing
+          ? h('div', { className: 'dsh-issues-error', role: 'alert' }, t('modelUnavailable'))
+          : null,
+        modelGroups.length === 0 ? h('div', { className: 'dsh-issues-muted' }, t('noModels')) : null,
+        modelNotice !== null
+          ? h('div', {
+            className: modelNotice.kind === 'ok' ? 'dsh-issues-notice' : 'dsh-issues-error',
+            role: modelNotice.kind === 'ok' ? 'status' : 'alert',
+          }, modelNotice.text)
+          : null,
+      )
+
       const renderIssueRow = (item) => {
         if (deleteId === item.id) {
           const confirmText = t('deleteConfirm', { id: item.id, title: item.title })
@@ -570,6 +847,7 @@ window.__ModuleLoader__.load({
 
       const renderMain = () => h('div', { className: 'dsh-issues-body' },
         renderExecutorSection(),
+        renderModelSection(),
         h('div', { className: 'dsh-issues-section' },
           h('div', { className: 'dsh-issues-row' },
             h('strong', { className: 'dsh-issues-section-title' }, snapshot.workspace.title),
@@ -583,6 +861,66 @@ window.__ModuleLoader__.load({
         ),
       )
 
+      const renderEntry = (entry) => {
+        const open = entryIsOpen(entry.id)
+        const editing = entryEdit !== null && entryEdit.entryId === entry.id
+        if (deleteEntryId === entry.id) {
+          const confirmText = t('worklogEntryDeleteConfirm', { id: entry.id })
+          return h('div', {
+            key: entry.id, className: 'dsh-issues-entry dsh-issues-entry-confirm',
+            role: 'alertdialog', 'aria-label': confirmText,
+          },
+            h('span', { className: 'dsh-issues-confirm-text' }, confirmText),
+            h('button', {
+              type: 'button', className: 'dsh-issues-btn dsh-issues-btn-danger', disabled: entrySaving,
+              onClick: () => deleteEntry(entry.id),
+            }, entrySaving ? t('deleting') : t('delete')),
+            h('button', {
+              type: 'button', className: 'dsh-issues-btn', disabled: entrySaving, autoFocus: true,
+              onClick: () => setDeleteEntryId(null),
+            }, t('cancel')),
+          )
+        }
+        return h('div', { key: entry.id, className: 'dsh-issues-entry' },
+          h('div', { className: 'dsh-issues-entry-head' },
+            h('button', {
+              type: 'button', className: 'dsh-issues-entry-toggle',
+              'aria-expanded': open ? 'true' : 'false',
+              'aria-label': t('worklogToggleAria', { id: entry.id }), onClick: () => toggleEntry(entry.id),
+            },
+              h('span', { className: 'dsh-issues-entry-id' }, entry.id),
+              h('span', { className: 'dsh-issues-entry-time' }, formatTime(entry.updatedAt)),
+              h('span', { className: 'dsh-issues-entry-preview' }, entry.text.split('\n')[0]),
+            ),
+            h('div', { className: 'dsh-issues-entry-actions' },
+              h('button', {
+                type: 'button', className: 'dsh-issues-entry-btn', disabled: entrySaving, onClick: () => startEditEntry(entry),
+              }, t('worklogEntryEdit')),
+              h('button', {
+                type: 'button', className: 'dsh-issues-entry-btn dsh-issues-entry-btn-danger', disabled: entrySaving,
+                'aria-label': t('worklogEntryDeleteAria', { id: entry.id }), title: t('delete'),
+                onClick: () => { setEntryNotice(null); setEntryError(null); setDeleteEntryId(entry.id) },
+              }, '×'),
+            ),
+          ),
+          editing
+            ? h('div', { className: 'dsh-issues-entry-editor' },
+              h('textarea', {
+                className: 'dsh-issues-textarea dsh-issues-worklog', rows: 4, value: entryEdit.text, disabled: entrySaving,
+                'aria-label': t('worklogEntryText'),
+                onChange: event => setEntryEdit(prev => (prev === null ? prev : { ...prev, text: event.target.value })),
+              }),
+              h('div', { className: 'dsh-issues-row' },
+                h('button', {
+                  type: 'button', className: 'dsh-issues-btn dsh-issues-btn-primary',
+                  disabled: entrySaving || entryEdit.text.trim() === '', onClick: saveEntry,
+                }, entrySaving ? t('saving') : t('save')),
+                h('button', { type: 'button', className: 'dsh-issues-btn', disabled: entrySaving, onClick: cancelEntryEdit }, t('cancel')),
+              ),
+            )
+            : (open ? h('div', { className: 'dsh-issues-entry-body' }, entry.text) : null),
+        )
+      }
       const renderDetail = () => h('div', { className: 'dsh-issues-body' },
         h('div', { className: 'dsh-issues-section' },
           h('div', { className: 'dsh-issues-detail-nav' },
@@ -622,13 +960,36 @@ window.__ModuleLoader__.load({
           ),
           h('div', { className: 'dsh-issues-field' },
             h('label', { className: 'dsh-issues-label', htmlFor: uid + '-worklog' }, t('issueWorklog')),
-            h('textarea', {
-              id: uid + '-worklog', className: 'dsh-issues-textarea dsh-issues-worklog', rows: 6, value: draft.worklog,
-              disabled: saving,
-              'aria-describedby': uid + '-worklog-hint',
-              onChange: event => setDraft(prev => (prev === null ? prev : { ...prev, worklog: event.target.value })),
-            }),
+            entries.length === 0
+              ? h('div', { className: 'dsh-issues-muted' }, t('worklogEmpty'))
+              : h('div', { className: 'dsh-issues-entries' }, entries.map(renderEntry)),
+            entryEdit !== null && entryEdit.entryId === 'new'
+              ? h('div', { className: 'dsh-issues-entry-editor' },
+                h('label', { className: 'dsh-issues-label', htmlFor: uid + '-worklog-new' }, t('worklogEntryNew')),
+                h('textarea', {
+                  id: uid + '-worklog-new', className: 'dsh-issues-textarea dsh-issues-worklog', rows: 4,
+                  value: entryEdit.text, disabled: entrySaving, autoFocus: true,
+                  onChange: event => setEntryEdit(prev => (prev === null ? prev : { ...prev, text: event.target.value })),
+                }),
+                h('div', { className: 'dsh-issues-row' },
+                  h('button', {
+                    type: 'button', className: 'dsh-issues-btn dsh-issues-btn-primary',
+                    disabled: entrySaving || entryEdit.text.trim() === '', onClick: saveEntry,
+                  }, entrySaving ? t('saving') : t('save')),
+                  h('button', { type: 'button', className: 'dsh-issues-btn', disabled: entrySaving, onClick: cancelEntryEdit }, t('cancel')),
+                ),
+              )
+              : null,
+            entryEdit === null
+              ? h('div', { className: 'dsh-issues-row' },
+                h('button', {
+                  type: 'button', className: 'dsh-issues-btn', disabled: saving || entrySaving, onClick: startAddEntry,
+                }, '+ ' + t('worklogAdd')),
+              )
+              : null,
             h('span', { id: uid + '-worklog-hint', className: 'dsh-issues-hint' }, t('worklogHint')),
+            entryError !== null ? h('div', { className: 'dsh-issues-error', role: 'alert' }, entryError) : null,
+            entryNotice !== null ? h('div', { className: 'dsh-issues-notice', role: 'status' }, entryNotice) : null,
           ),
           h('label', { className: 'dsh-issues-field', htmlFor: uid + '-status' },
             h('span', { className: 'dsh-issues-label' }, t('issueStatus')),
